@@ -1,0 +1,492 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+require 'webrick'
+require 'json'
+require 'uri'
+require 'cgi'
+require 'fileutils'
+require 'tempfile'
+require 'base64'
+require 'time'
+
+APP_ROOT = File.expand_path('..', __dir__)
+$LOAD_PATH.unshift(File.join(APP_ROOT, 'backend'))
+
+require 'db'
+require 'audit'
+require 'auth'
+require 'master_data'
+require 'organization'
+require 'manpower'
+require 'importer'
+require 'seed'
+
+PORT = (ENV['PORT'] || 8090).to_i
+DB_PATH = File.join(APP_ROOT, 'data', 'neworg_planning.db')
+SCHEMA_PATH = File.join(APP_ROOT, 'db', 'schema.sql')
+PUBLIC_DIR = File.join(APP_ROOT, 'public')
+UPLOAD_DIR = File.join(APP_ROOT, 'uploads')
+
+FileUtils.mkdir_p(UPLOAD_DIR)
+FileUtils.mkdir_p(File.dirname(DB_PATH))
+
+db = DB.new(DB_PATH)
+db.init_schema(SCHEMA_PATH)
+Seed.run!(db)
+
+def json_res(res, status, payload)
+  res.status = status
+  res['Content-Type'] = 'application/json; charset=utf-8'
+  res['Cache-Control'] = 'no-store'
+  res.body = JSON.generate(payload)
+end
+
+def read_json(req)
+  body = req.body.to_s
+  return {} if body.strip.empty?
+  JSON.parse(body)
+rescue JSON::ParserError
+  raise ArgumentError, 'Format JSON tidak valid.'
+end
+
+def extract_token(req)
+  auth = req['Authorization'].to_s
+  return auth.sub(/\ABearer\s+/i, '').strip if auth =~ /\ABearer\s+/i
+  req.cookies.each do |c|
+    return c.value if c.name == 'neworg_token'
+  end
+  nil
+end
+
+def require_auth(db, req, res)
+  user = Auth.user_from_token(db, extract_token(req))
+  unless user
+    json_res(res, 401, { 'error' => 'Sesi tidak valid atau telah berakhir. Silakan login kembali.' })
+    return nil
+  end
+  user
+end
+
+def require_perm(user, perm, res)
+  unless Auth.can?(user, perm)
+    json_res(res, 403, { 'error' => "Akses ditolak: butuh hak #{perm}." })
+    return false
+  end
+  true
+end
+
+def parse_uploaded_table(payload)
+  filename = payload['filename'].to_s.downcase
+  if payload['csv_text'] && !payload['csv_text'].to_s.empty?
+    return Importer.parse_csv_text(payload['csv_text'])
+  elsif payload['file_base64'] && !payload['file_base64'].to_s.empty?
+    raw = Base64.decode64(payload['file_base64'])
+    if filename.end_with?('.xlsx')
+      Tempfile.create(['import_', '.xlsx']) do |tf|
+        tf.binmode
+        tf.write(raw)
+        tf.flush
+        return Importer.parse_xlsx_file(tf.path)
+      end
+    else
+      return Importer.parse_csv_text(raw.force_encoding('UTF-8'))
+    end
+  end
+  raise ArgumentError, 'Tidak ada data file (csv_text atau file_base64) yang dikirim.'
+end
+
+MIME_TYPES = {
+  '.html' => 'text/html; charset=utf-8',
+  '.css' => 'text/css; charset=utf-8',
+  '.js' => 'application/javascript; charset=utf-8',
+  '.json' => 'application/json; charset=utf-8',
+  '.svg' => 'image/svg+xml',
+  '.png' => 'image/png',
+  '.jpg' => 'image/jpeg',
+  '.jpeg' => 'image/jpeg',
+  '.ico' => 'image/x-icon',
+  '.csv' => 'text/csv; charset=utf-8'
+}.freeze
+
+server = WEBrick::HTTPServer.new(
+  Port: PORT,
+  BindAddress: '0.0.0.0',
+  Logger: WEBrick::Log.new($stdout, WEBrick::Log::INFO),
+  AccessLog: []
+)
+
+class RouterServlet < WEBrick::HTTPServlet::AbstractServlet
+  def initialize(server, handler)
+    super(server)
+    @handler = handler
+  end
+
+  %i[do_GET do_POST do_PUT do_PATCH do_DELETE do_OPTIONS].each do |m|
+    define_method(m) { |req, res| @handler.call(req, res) }
+  end
+end
+
+handler = proc do |req, res|
+  path = req.path.sub(%r{/+}, '/')
+  method = req.request_method.upcase
+  q = req.query || {}
+
+  begin
+    # --- Health ---
+    if path == '/api/health' && method == 'GET'
+      next json_res(res, 200, { 'ok' => true, 'app' => 'NewOrg-Planning', 'time' => Time.now.utc.iso8601 })
+    end
+
+    # --- Auth ---
+    if path == '/api/auth/login' && method == 'POST'
+      data = read_json(req)
+      u = Auth.authenticate(db, data['username'], data['password'])
+      unless u
+        next json_res(res, 401, { 'error' => 'Username atau password salah.' })
+      end
+      sess = Auth.create_session(db, u['id'])
+      user = Auth.user_from_token(db, sess['token'])
+      Audit.log(db, actor: user, action: 'LOGIN', entity_type: 'auth', entity_id: u['id'], summary: "Login #{u['username']}")
+      next json_res(res, 200, { 'token' => sess['token'], 'expires_at' => sess['expires_at'], 'user' => user })
+    end
+
+    if path == '/api/auth/logout' && method == 'POST'
+      tok = extract_token(req)
+      u = Auth.user_from_token(db, tok)
+      Auth.destroy_session(db, tok)
+      Audit.log(db, actor: u, action: 'LOGOUT', entity_type: 'auth', entity_id: u&.dig('id'), summary: "Logout #{u&.dig('username')}") if u
+      next json_res(res, 200, { 'ok' => true })
+    end
+
+    if path == '/api/auth/me' && method == 'GET'
+      user = require_auth(db, req, res)
+      next unless user
+      next json_res(res, 200, { 'user' => user })
+    end
+
+    # --- API Routes (Authenticated) ---
+    if path.start_with?('/api/')
+      user = require_auth(db, req, res)
+      next unless user
+
+      # Dashboard Overview
+      if path == '/api/dashboard' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        summary = Manpower.manning_summary(
+          db, user: user, fiscal_year: fy,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district']
+        )
+        profile = Organization.get_profile(db, fiscal_year: fy)
+        org_counts = db.query('SELECT unit_type, COUNT(*) AS c FROM org_units WHERE is_active = 1 GROUP BY unit_type')
+        loc_count = db.query_one('SELECT COUNT(*) AS c FROM locations WHERE is_active = 1')['c'].to_i
+        emp_count = db.query_one('SELECT COUNT(*) AS c FROM employees WHERE is_active = 1')['c'].to_i
+        recent_audits = Auth.can?(user, :view_audit) ? Audit.list(db, limit: 8) : []
+        next json_res(res, 200, {
+          'fiscal_year' => fy,
+          'profile' => profile,
+          'manning' => summary,
+          'org_counts' => org_counts.each_with_object({}) { |r, h| h[r['unit_type']] = r['c'].to_i },
+          'location_count' => loc_count,
+          'employee_count' => emp_count,
+          'recent_audits' => recent_audits
+        })
+      end
+
+      # --- M1: Division Profile ---
+      if path == '/api/profiles' && method == 'GET'
+        next json_res(res, 200, { 'items' => Organization.list_profiles(db) })
+      end
+
+      if path == '/api/profiles' && method == 'POST'
+        next unless require_perm(user, :manage_profile, res)
+        next json_res(res, 200, { 'item' => Organization.upsert_profile(db, read_json(req), actor: user) })
+      end
+
+      # --- Master Data: Locations ---
+      if path == '/api/locations/filters' && method == 'GET'
+        next json_res(res, 200, MasterData.location_filter_options(db, region: q['region'], mitra: q['mitra'], company: q['company']))
+      end
+
+      if path == '/api/locations' && method == 'GET'
+        items = MasterData.list_locations(db, region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+                                          include_inactive: q['include_inactive'] == '1')
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      if path == '/api/locations' && method == 'POST'
+        next unless require_perm(user, :manage_master, res)
+        next json_res(res, 201, { 'item' => MasterData.create_location(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/locations/(\d+)\z}))
+        lid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, { 'item' => MasterData.update_location(db, lid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, MasterData.delete_location(db, lid, actor: user))
+        end
+      end
+
+      # --- Master Data: Grade Bands ---
+      if path == '/api/grade-bands' && method == 'GET'
+        next json_res(res, 200, { 'items' => MasterData.list_grade_bands(db) })
+      end
+
+      if (m = path.match(%r{\A/api/grade-bands/(\d+)\z})) && (method == 'PUT' || method == 'PATCH')
+        next unless require_perm(user, :manage_master, res)
+        next json_res(res, 200, { 'item' => MasterData.update_grade_band(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      # --- Master Data: Approval Limits ---
+      if path == '/api/approval-limits' && method == 'GET'
+        next json_res(res, 200, { 'items' => MasterData.list_approval_limits(db, doc_type: q['doc_type']) })
+      end
+
+      if path == '/api/approval-limits' && method == 'POST'
+        next unless require_perm(user, :manage_master, res)
+        next json_res(res, 201, { 'item' => MasterData.create_approval_limit(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/approval-limits/(\d+)\z}))
+        aid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, { 'item' => MasterData.update_approval_limit(db, aid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, MasterData.delete_approval_limit(db, aid, actor: user))
+        end
+      end
+
+      # --- M2: Org Units ---
+      if path == '/api/org-units' && method == 'GET'
+        next json_res(res, 200, { 'items' => Organization.list_org_units(db, include_inactive: q['include_inactive'] == '1') })
+      end
+
+      if path == '/api/org-units' && method == 'POST'
+        next unless require_perm(user, :manage_org, res)
+        next json_res(res, 201, { 'item' => Organization.create_org_unit(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/org-units/(\d+)\z}))
+        ouid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_org, res)
+          next json_res(res, 200, { 'item' => Organization.update_org_unit(db, ouid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_org, res)
+          next json_res(res, 200, Organization.delete_org_unit(db, ouid, actor: user))
+        end
+      end
+
+      # --- M2: Positions & OChart ---
+      if path == '/api/positions/tree' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        next json_res(res, 200, { 'roots' => Organization.ochart_tree(db, user: user, fiscal_year: fy) })
+      end
+
+      if path == '/api/positions' && method == 'GET'
+        items = Organization.list_positions(
+          db, user: user,
+          org_unit_id: q['org_unit_id'], position_level: q['position_level'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          q: q['q'], fiscal_year: (q['fiscal_year'] || 2026).to_i
+        )
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      if path == '/api/positions' && method == 'POST'
+        next unless require_perm(user, :manage_org, res)
+        next json_res(res, 201, { 'item' => Organization.create_position(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/positions/(\d+)\z}))
+        pid = m[1].to_i
+        if method == 'GET'
+          next json_res(res, 200, Organization.position_detail(db, pid, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i))
+        elsif method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_org, res)
+          next json_res(res, 200, { 'item' => Organization.update_position(db, pid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_org, res)
+          next json_res(res, 200, Organization.delete_position(db, pid, actor: user))
+        end
+      end
+
+      # --- M3: Manning Standards & Gap Analysis ---
+      if path == '/api/manning/summary' && method == 'GET'
+        res_data = Manpower.manning_summary(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          dept_id: q['dept_id']
+        )
+        next json_res(res, 200, res_data)
+      end
+
+      if path == '/api/manning/standards' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, { 'item' => Manpower.upsert_manning_standard(db, read_json(req), actor: user) })
+      end
+
+      # --- M3: Employees ---
+      if path == '/api/employees/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_karyawan_neworg.csv"'
+        res.body = "emp_no,full_name,grade,position_code,location_code,employment_status,email,phone,education,major,join_date\n" \
+                   "PLN-0101,Contoh Nama Karyawan,7,POS-OP-BMH-O,SUM-BMH-D1,PERMANENT,nama@planning.local,081200000000,S1,Kehutanan,2026-01-15\n"
+        next
+      end
+
+      if path == '/api/employees/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Manpower.preview_employee_import(db, parsed))
+      end
+
+      if path == '/api/employees/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Manpower.commit_employee_import(db, parsed, actor: user))
+      end
+
+      if path == '/api/employees' && method == 'GET'
+        items = Manpower.list_employees(
+          db, user: user,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          status: q['status'], q: q['q']
+        )
+        next json_res(res, 200, { 'items' => items, 'sensitive_allowed' => Auth.can?(user, :view_sensitive_hr) })
+      end
+
+      if path == '/api/employees' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 201, { 'item' => Manpower.create_employee(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/employees/(\d+)\z}))
+        eid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_manpower, res)
+          next json_res(res, 200, { 'item' => Manpower.update_employee(db, eid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_manpower, res)
+          next json_res(res, 200, Manpower.delete_employee(db, eid, actor: user))
+        end
+      end
+
+      # --- Admin: Users & Scopes ---
+      if path == '/api/users' && method == 'GET'
+        next unless require_perm(user, :manage_users, res)
+        rows = db.query('SELECT * FROM users ORDER BY id')
+        next json_res(res, 200, { 'items' => rows.map { |r| Auth.public_user_row(db, r) }, 'roles' => Auth::ROLE_LABELS })
+      end
+
+      if path == '/api/users' && method == 'POST'
+        next unless require_perm(user, :manage_users, res)
+        d = read_json(req)
+        uname = d['username'].to_s.strip.downcase
+        raise ArgumentError, 'Username dan password wajib diisi.' if uname.empty? || d['password'].to_s.empty?
+        raise ArgumentError, 'Role tidak valid.' unless Auth::ROLES.include?(d['role'].to_s)
+        salt = SecureRandom.hex(8)
+        uid = db.insert('users', {
+          username: uname,
+          password_hash: Auth.hash_password(d['password'], salt),
+          salt: salt,
+          full_name: (d['full_name'] || uname).to_s.strip,
+          email: d['email'],
+          role: d['role'].to_s,
+          position_id: Organization.blank_to_nil(d['position_id']),
+          org_unit_id: Organization.blank_to_nil(d['org_unit_id']),
+          is_active: 1
+        })
+        (d['scopes'] || []).each do |sc|
+          db.insert('user_scopes', {
+            user_id: uid,
+            region: sc['region'].to_s.strip.empty? ? nil : sc['region'].to_s.strip,
+            mitra: sc['mitra'].to_s.strip.empty? ? nil : sc['mitra'].to_s.strip,
+            company: sc['company'].to_s.strip.empty? ? nil : sc['company'].to_s.strip,
+            district: sc['district'].to_s.strip.empty? ? nil : sc['district'].to_s.strip
+          })
+        end
+        row = db.query_one('SELECT * FROM users WHERE id = ?', [uid])
+        Audit.log(db, actor: user, action: 'CREATE', entity_type: 'user', entity_id: uid, summary: "Tambah user #{uname} (#{d['role']})")
+        next json_res(res, 201, { 'item' => Auth.public_user_row(db, row) })
+      end
+
+      if (m = path.match(%r{\A/api/users/(\d+)\z})) && (method == 'PUT' || method == 'PATCH')
+        next unless require_perm(user, :manage_users, res)
+        uid = m[1].to_i
+        d = read_json(req)
+        updates = {}
+        updates['full_name'] = d['full_name'].to_s.strip if d.key?('full_name')
+        updates['email'] = d['email'] if d.key?('email')
+        updates['role'] = d['role'] if d.key?('role') && Auth::ROLES.include?(d['role'].to_s)
+        updates['position_id'] = Organization.blank_to_nil(d['position_id']) if d.key?('position_id')
+        updates['org_unit_id'] = Organization.blank_to_nil(d['org_unit_id']) if d.key?('org_unit_id')
+        updates['is_active'] = d['is_active'] ? 1 : 0 if d.key?('is_active')
+        if d['password'] && !d['password'].to_s.empty?
+          salt = SecureRandom.hex(8)
+          updates['salt'] = salt
+          updates['password_hash'] = Auth.hash_password(d['password'], salt)
+        end
+        updates['updated_at'] = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
+        db.update('users', uid, updates)
+        if d.key?('scopes') && d['scopes'].is_a?(Array)
+          db.execute('DELETE FROM user_scopes WHERE user_id = ?', [uid])
+          d['scopes'].each do |sc|
+            db.insert('user_scopes', {
+              user_id: uid,
+              region: sc['region'].to_s.strip.empty? ? nil : sc['region'].to_s.strip,
+              mitra: sc['mitra'].to_s.strip.empty? ? nil : sc['mitra'].to_s.strip,
+              company: sc['company'].to_s.strip.empty? ? nil : sc['company'].to_s.strip,
+              district: sc['district'].to_s.strip.empty? ? nil : sc['district'].to_s.strip
+            })
+          end
+        end
+        row = db.query_one('SELECT * FROM users WHERE id = ?', [uid])
+        Audit.log(db, actor: user, action: 'UPDATE', entity_type: 'user', entity_id: uid, summary: "Ubah user #{row['username']}")
+        next json_res(res, 200, { 'item' => Auth.public_user_row(db, row) })
+      end
+
+      # --- Admin: Audit Logs ---
+      if path == '/api/audit-logs' && method == 'GET'
+        next unless require_perm(user, :view_audit, res)
+        items = Audit.list(db, entity_type: q['entity_type'], action: q['action'], q: q['q'], limit: (q['limit'] || 100).to_i)
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })
+    end
+
+    # --- Static Files ---
+    rel = path == '/' ? 'index.html' : path.sub(%r{\A/+}, '')
+    file_path = File.expand_path(File.join(PUBLIC_DIR, rel))
+    if !file_path.start_with?(PUBLIC_DIR) || !File.file?(file_path)
+      file_path = File.join(PUBLIC_DIR, 'index.html')
+    end
+    ext = File.extname(file_path).downcase
+    res.status = 200
+    res['Content-Type'] = MIME_TYPES[ext] || 'application/octet-stream'
+    res.body = File.binread(file_path)
+  rescue ArgumentError => e
+    json_res(res, 400, { 'error' => e.message })
+  rescue => e
+    warn "[Error] #{method} #{path}: #{e.class}: #{e.message}\n#{e.backtrace&.first(6)&.join("\n")}"
+    if e.message.include?('UNIQUE constraint')
+      json_res(res, 409, { 'error' => 'Data duplikat (kode/NIP/username sudah ada).' })
+    else
+      json_res(res, 500, { 'error' => "Terjadi kesalahan server: #{e.message}" })
+    end
+  end
+end
+
+server.mount('/', RouterServlet, handler)
+
+trap('INT') { server.shutdown }
+trap('TERM') { server.shutdown }
+
+puts "[NewOrg-Planning] Ready on http://127.0.0.1:#{PORT} (DB: #{DB_PATH})"
+server.start

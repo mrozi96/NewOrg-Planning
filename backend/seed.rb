@@ -1,0 +1,298 @@
+# frozen_string_literal: true
+require 'json'
+require_relative 'auth'
+require_relative 'organization'
+
+module Seed
+  def self.run!(db)
+    seed_locations(db)
+    seed_grade_bands(db)
+    seed_approval_limits(db)
+    seed_division_profile(db)
+    seed_org_and_positions(db)
+    seed_users(db)
+    seed_sample_employees(db)
+  end
+
+  def self.seed_locations(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM locations')['c'].to_i > 0
+    rows = [
+      ['HQ-JKT', 'HQ', 'Corporate', 'HQ Forestry Group', 'Jakarta HQ', 1],
+      ['SUM-BMH-D1', 'Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Simpang Heran', 0],
+      ['SUM-BMH-D2', 'Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Sungai Baung', 0],
+      ['SUM-OKP-D1', 'Sumatra', 'Sinarmas Forestry', 'PT Ogan Komering', 'Distrik Air Sugihan', 0],
+      ['SUM-RPP-D1', 'Sumatra', 'Mitra Riau', 'PT Riau Prima Lestari', 'Distrik Pelalawan', 0],
+      ['KAL-TJI-D1', 'Kalimantan', 'Mitra Kalimantan', 'PT Tajung Indah', 'Distrik Berau', 0],
+      ['KAL-BPI-D1', 'Kalimantan', 'Mitra Kalimantan', 'PT Borneo Pulp Industri', 'Distrik Kutai', 0]
+    ]
+    rows.each do |code, reg, mitra, comp, dist, is_hq|
+      db.insert('locations', {
+        code: code, region: reg, mitra: mitra, company: comp, district: dist, is_hq: is_hq, is_active: 1
+      })
+    end
+  end
+
+  def self.seed_grade_bands(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM grade_bands')['c'].to_i > 0
+    # Matches user-confirmed mapping:
+    # Division Head >=12, Dept Head 10-11, Sub Dept Head 9-10, Section Head 8-9, Officer <8
+    bands = [
+      ['DIVISION_HEAD', 'Division Head', 12, 20, 1, 'Pimpinan tertinggi divisi Planning (>= 12)'],
+      ['DEPT_HEAD', 'Department Head', 10, 11, 2, 'Kepala 5 Department (10-11)'],
+      ['SUB_DEPT_HEAD', 'Sub Department Head', 9, 10, 3, 'Kepala Sub Department (9-10)'],
+      ['SECTION_HEAD', 'Section Head', 8, 9, 4, 'Kepala Section (8-9)'],
+      ['SPECIALIST', 'Specialist', 7, 12, 5, 'Jalur fungsional/specialist (dapat diubah di Master)'],
+      ['OFFICER', 'Officer', 1, 7, 6, 'Staf / Officer (< 8)']
+    ]
+    bands.each do |lvl, label, gmin, gmax, ord, notes|
+      db.insert('grade_bands', {
+        position_level: lvl, label: label, grade_min: gmin, grade_max: gmax, sort_order: ord, notes: notes
+      })
+    end
+  end
+
+  def self.seed_approval_limits(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM approval_limits')['c'].to_i > 0
+    limits = [
+      ['PR_BUDGETED', 'PR Sesuai Budget', 1, 0, 50_000_000, 'SECTION_HEAD', 'procurement', 0, 24, 'Pembelian rutin sesuai budget line'],
+      ['PR_BUDGETED', 'PR Sesuai Budget', 2, 50_000_001, 500_000_000, 'DEPT_HEAD', 'finance', 0, 48, 'Verifikasi ketersediaan budget oleh Finance'],
+      ['PR_BUDGETED', 'PR Sesuai Budget', 3, 500_000_001, nil, 'DIVISION_HEAD', 'finance', 0, 72, 'Wajib persetujuan Division Head'],
+      ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 1, 0, 100_000_000, 'DEPT_HEAD', 'finance', 1, 48, 'Wajib justifikasi tertulis'],
+      ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 2, 100_000_001, nil, 'DIVISION_HEAD', 'finance', 1, 72, 'Non-budget / melebihi plafon budget'],
+      ['BUDGET_OPEX', 'Penyusunan Budget Opex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Approval berjenjang dari Section -> Dept -> Div Head'],
+      ['BUDGET_CAPEX', 'Penyusunan Budget Capex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Memerlukan kajian ROI/manfaat aset'],
+      ['JD', 'Role Charter & Job Description', 1, 0, nil, 'DEPT_HEAD', 'hr_admin', 0, 72, 'Final review oleh HR / Planning Admin'],
+      ['KPI_TARGET', 'Target KPI Tahunan', 1, 0, nil, 'DEPT_HEAD', nil, 0, 72, 'Cascading dari Division Head ke Department'],
+      ['KPI_ACTUAL', 'Realisasi KPI Periodik', 1, 0, nil, 'SECTION_HEAD', nil, 0, 48, 'Approval atasan langsung'],
+      ['ASSET_TRANSFER', 'Mutasi / Penghapusan Aset', 1, 0, nil, 'DEPT_HEAD', 'finance', 0, 48, 'Audit kondisi aset sebelum mutasi']
+    ]
+    limits.each do |doc_type, label, tier, min_a, max_a, req_lvl, sec_role, spec, sla, notes|
+      db.insert('approval_limits', {
+        doc_type: doc_type, doc_label: label, tier_order: tier,
+        min_amount: min_a, max_amount: max_a, required_level: req_lvl,
+        secondary_role: sec_role, requires_special_justification: spec,
+        sla_hours: sla, is_active: 1, notes: notes, updated_by: 'system'
+      })
+    end
+  end
+
+  def self.seed_division_profile(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM division_profiles')['c'].to_i > 0
+    db.insert('division_profiles', {
+      fiscal_year: 2026,
+      division_name: 'Planning Division — HTI',
+      vision: 'Menjadi pusat keunggulan perencanaan hutan tanaman industri yang presisi, berkelanjutan, dan berbasis data geospasial untuk menjamin pasokan kayu yang stabil.',
+      mission_json: JSON.generate([
+        'Menyusun rencana strategis dan operasional kehutanan (RKU/RKT/BPC/RO) yang akurat dan terintegrasi.',
+        'Mengembangkan Forest Management Information System (FMIS) dan pemetaan presisi untuk mendukung keputusan berbasis data.',
+        'Mengoptimalkan sumber daya hutan (Forest Resources) melalui proyeksi Growth & Yield yang kredibel.',
+        'Menerapkan praktik terbaik pengelolaan lahan gambut (Peat Land Management Best Practices) sesuai regulasi dan standar keberlanjutan.'
+      ]),
+      values_json: JSON.generate([
+        { 'title' => 'Integritas Data', 'description' => 'Setiap keputusan perencanaan berpijak pada data terverifikasi dan transparan.' },
+        { 'title' => 'Sinergi Lintas Fungsi', 'description' => 'Menghubungkan HQ, Regional, Mitra, dan Distrik dalam satu irama rencana.' },
+        { 'title' => 'Keberlanjutan', 'description' => 'Menjaga keseimbangan produktivitas hutan, hidrologi gambut, dan kepatuhan lingkungan.' },
+        { 'title' => 'Keunggulan Eksekusi', 'description' => 'KPI terukur, anggaran disiplin, dan pengawasan tepat waktu.' }
+      ]),
+      objectives_json: JSON.generate([
+        { 'code' => 'OBJ-1', 'title' => 'Akurasi Wood Supply 10Y', 'description' => 'Meningkatkan akurasi proyeksi pasokan kayu dan keseimbangan mill demand.', 'dept_code' => 'DEPT-STR' },
+        { 'code' => 'OBJ-2', 'title' => 'Integrasi FMIS & WebGIS', 'description' => 'Single platform untuk perencanaan petak, inventory, dan tracking RKU/RKT.', 'dept_code' => 'DEPT-FMIS' },
+        { 'code' => 'OBJ-3', 'title' => 'Kepatuhan & Kinerja Regional', 'description' => 'Seluruh rencana BPC/RO selaras dengan kesiapan operasional di Region & Distrik.', 'dept_code' => 'DEPT-OP' },
+        { 'code' => 'OBJ-4', 'title' => 'Optimalisasi MAI & Inventaris Hutan', 'description' => 'Pembaruan berkala standing stock, PSP, dan model Growth & Yield.', 'dept_code' => 'DEPT-FR' },
+        { 'code' => 'OBJ-5', 'title' => 'Tata Kelola Lahan Gambut Berkelanjutan', 'description' => 'Monitoring tinggi muka air (TMA) dan best practices di seluruh konsesi gambut.', 'dept_code' => 'DEPT-PLM' }
+      ]),
+      status: 'ACTIVE',
+      updated_by: 'system'
+    })
+  end
+
+  def self.seed_org_and_positions(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM org_units')['c'].to_i > 0
+
+    hq = db.query_one("SELECT id FROM locations WHERE code = 'HQ-JKT'")['id']
+    sum_bmh = db.query_one("SELECT id FROM locations WHERE code = 'SUM-BMH-D1'")['id']
+    sum_rpp = db.query_one("SELECT id FROM locations WHERE code = 'SUM-RPP-D1'")['id']
+    kal_tji = db.query_one("SELECT id FROM locations WHERE code = 'KAL-TJI-D1'")['id']
+
+    # Division
+    div_id = db.insert('org_units', {
+      code: 'DIV-PLN', name: 'Planning Division', short_name: 'Planning',
+      unit_type: 'DIVISION', parent_id: nil, location_id: hq, sort_order: 1,
+      description: 'Divisi Perencanaan Hutan Tanaman Industri terintegrasi HQ & Regional.'
+    })
+
+    # 5 Confirmed Departments
+    depts = [
+      ['DEPT-OP', 'Operational Planning & Regional (OP)', 'OP & Regional', 1, 'Perencanaan operasional tahunan, BPC/RO, dan koordinasi perencanaan di Region/Distrik.'],
+      ['DEPT-FMIS', 'Forest Management Information System (FMIS)', 'FMIS', 2, 'Sistem informasi kehutanan, WebGIS, remote sensing, dan otomasi data perencanaan.'],
+      ['DEPT-STR', 'Strategic Planning', 'Strategic Planning', 3, 'Perencanaan strategis jangka panjang (SwS 10Y), RKU, anggaran & kinerja divisi.'],
+      ['DEPT-FR', 'Forest Resources', 'Forest Resources', 4, 'Inventarisasi hutan, biometrika, Growth & Yield, PSP, dan potensi tegakan.'],
+      ['DEPT-PLM', 'Peat Land Management Best Practices', 'Peat Land Mgmt', 5, 'Tata kelola lahan gambut, hidrologi, kepatuhan TMA, dan praktik terbaik keberlanjutan.']
+    ]
+    dept_ids = {}
+    depts.each do |code, name, short, ord, desc|
+      dept_ids[code] = db.insert('org_units', {
+        code: code, name: name, short_name: short, unit_type: 'DEPARTMENT',
+        parent_id: div_id, location_id: hq, sort_order: ord, description: desc
+      })
+    end
+
+    # Sample Sub-Departments & Sections
+    sub_op_sum = db.insert('org_units', {
+      code: 'SUB-OP-SUM', name: 'Regional Planning Sumatra', short_name: 'Reg. Sumatra',
+      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: sum_bmh, sort_order: 1
+    })
+    sub_op_kal = db.insert('org_units', {
+      code: 'SUB-OP-KAL', name: 'Regional Planning Kalimantan', short_name: 'Reg. Kalimantan',
+      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: kal_tji, sort_order: 2
+    })
+    sec_op_bmh = db.insert('org_units', {
+      code: 'SEC-OP-BMH', name: 'District Planning BMH', short_name: 'DP BMH',
+      unit_type: 'SECTION', parent_id: sub_op_sum, location_id: sum_bmh, sort_order: 1
+    })
+    sec_op_rpp = db.insert('org_units', {
+      code: 'SEC-OP-RPP', name: 'District Planning RPP', short_name: 'DP RPP',
+      unit_type: 'SECTION', parent_id: sub_op_sum, location_id: sum_rpp, sort_order: 2
+    })
+    sec_fmis_gis = db.insert('org_units', {
+      code: 'SEC-FMIS-GIS', name: 'GIS & Remote Sensing Section', short_name: 'GIS & RS',
+      unit_type: 'SECTION', parent_id: dept_ids['DEPT-FMIS'], location_id: hq, sort_order: 1
+    })
+    sec_str_bpc = db.insert('org_units', {
+      code: 'SEC-STR-BPC', name: 'Wood Supply & RKU Section', short_name: 'SwS & RKU',
+      unit_type: 'SECTION', parent_id: dept_ids['DEPT-STR'], location_id: hq, sort_order: 1
+    })
+    sec_fr_gy = db.insert('org_units', {
+      code: 'SEC-FR-GY', name: 'Growth & Yield Section', short_name: 'G&Y',
+      unit_type: 'SECTION', parent_id: dept_ids['DEPT-FR'], location_id: hq, sort_order: 1
+    })
+    sec_plm_hyd = db.insert('org_units', {
+      code: 'SEC-PLM-HYD', name: 'Peat Hydrology & Compliance Section', short_name: 'Hydrology',
+      unit_type: 'SECTION', parent_id: dept_ids['DEPT-PLM'], location_id: sum_bmh, sort_order: 1
+    })
+
+    # Positions (single source of truth for OChart, JD, KPI, Manning, Approval)
+    add_pos = lambda do |code, title, ou, lvl, gmin, gmax, sup, loc, is_head, is_crit, std_hc|
+      pid = db.insert('positions', {
+        code: code, title: title, org_unit_id: ou, position_level: lvl,
+        grade_min: gmin, grade_max: gmax, reports_to_position_id: sup,
+        location_id: loc, is_head: is_head ? 1 : 0, is_critical: is_crit ? 1 : 0, is_active: 1
+      })
+      db.insert('manning_standards', {
+        position_id: pid, location_id: loc, fiscal_year: 2026, standard_hc: std_hc
+      })
+      pid
+    end
+
+    p_div = add_pos.call('POS-DIV-01', 'Corporate Planning Head HQ', div_id, 'DIVISION_HEAD', 12, 20, nil, hq, true, true, 1)
+
+    p_op  = add_pos.call('POS-OP-H', 'Head of Operational Planning & Regional', dept_ids['DEPT-OP'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
+    p_fms = add_pos.call('POS-FMIS-H', 'Head of FMIS', dept_ids['DEPT-FMIS'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
+    p_str = add_pos.call('POS-STR-H', 'Head of Strategic Planning', dept_ids['DEPT-STR'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
+    p_fr  = add_pos.call('POS-FR-H', 'Head of Forest Resources', dept_ids['DEPT-FR'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
+    p_plm = add_pos.call('POS-PLM-H', 'Head of Peat Land Management', dept_ids['DEPT-PLM'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
+
+    # OP subtree
+    p_op_sum = add_pos.call('POS-OP-SUM-H', 'Sub Dept Head Regional Planning Sumatra', sub_op_sum, 'SUB_DEPT_HEAD', 9, 10, p_op, sum_bmh, true, true, 1)
+    p_op_kal = add_pos.call('POS-OP-KAL-H', 'Sub Dept Head Regional Planning Kalimantan', sub_op_kal, 'SUB_DEPT_HEAD', 9, 10, p_op, kal_tji, true, false, 1)
+    p_op_bmh_s = add_pos.call('POS-OP-BMH-S', 'Section Head Planning BMH', sec_op_bmh, 'SECTION_HEAD', 8, 9, p_op_sum, sum_bmh, true, true, 1)
+    add_pos.call('POS-OP-BMH-O', 'Operational Planning Officer BMH', sec_op_bmh, 'OFFICER', 1, 7, p_op_bmh_s, sum_bmh, false, false, 3)
+    p_op_rpp_s = add_pos.call('POS-OP-RPP-S', 'Section Head Planning RPP', sec_op_rpp, 'SECTION_HEAD', 8, 9, p_op_sum, sum_rpp, true, false, 1)
+    add_pos.call('POS-OP-RPP-O', 'Operational Planning Officer RPP', sec_op_rpp, 'OFFICER', 1, 7, p_op_rpp_s, sum_rpp, false, false, 2)
+
+    # FMIS subtree
+    p_gis_s = add_pos.call('POS-FMIS-GIS-S', 'Section Head GIS & Remote Sensing', sec_fmis_gis, 'SECTION_HEAD', 8, 9, p_fms, hq, true, true, 1)
+    add_pos.call('POS-FMIS-SP', 'GIS & Data Specialist', sec_fmis_gis, 'SPECIALIST', 7, 12, p_gis_s, hq, false, false, 2)
+    add_pos.call('POS-FMIS-O', 'FMIS Analyst Officer', sec_fmis_gis, 'OFFICER', 1, 7, p_gis_s, hq, false, false, 2)
+
+    # Strategic Planning subtree
+    p_str_s = add_pos.call('POS-STR-S', 'Section Head Wood Supply & RKU', sec_str_bpc, 'SECTION_HEAD', 8, 9, p_str, hq, true, true, 1)
+    add_pos.call('POS-STR-SP', 'Strategic Modeling Specialist', sec_str_bpc, 'SPECIALIST', 7, 12, p_str_s, hq, false, false, 2)
+    add_pos.call('POS-STR-O', 'Planning & Budget Officer', sec_str_bpc, 'OFFICER', 1, 7, p_str_s, hq, false, false, 2)
+
+    # Forest Resources subtree
+    p_fr_s = add_pos.call('POS-FR-GY-S', 'Section Head Growth & Yield', sec_fr_gy, 'SECTION_HEAD', 8, 9, p_fr, hq, true, true, 1)
+    add_pos.call('POS-FR-SP', 'Biometrics & Inventory Specialist', sec_fr_gy, 'SPECIALIST', 7, 12, p_fr_s, hq, false, false, 2)
+
+    # Peat Land Management subtree
+    p_plm_s = add_pos.call('POS-PLM-HYD-S', 'Section Head Peat Hydrology', sec_plm_hyd, 'SECTION_HEAD', 8, 9, p_plm, sum_bmh, true, true, 1)
+    add_pos.call('POS-PLM-O', 'Peat Compliance Officer', sec_plm_hyd, 'OFFICER', 1, 7, p_plm_s, sum_bmh, false, false, 2)
+
+    Organization.rebuild_position_path(db)
+  end
+
+  def self.seed_users(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM users')['c'].to_i > 0
+    pos_div = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DIV-01'")
+    pos_op  = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-H'")
+    pos_bmh = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-BMH-S'")
+
+    defaults = [
+      ['admin', 'admin123', 'Super Admin NewOrg', 'admin@planning.local', 'super_admin', nil, nil, []],
+      ['hradmin', 'hradmin123', 'HR / Planning Admin', 'hr@planning.local', 'hr_admin', nil, nil, []],
+      ['divhead', 'divhead123', 'Hendra Wijaya', 'hendra@planning.local', 'division_head', pos_div&.dig('id'), pos_div&.dig('org_unit_id'), []],
+      ['ophead', 'ophead123', 'Rina Hartati', 'rina@planning.local', 'dept_head', pos_op&.dig('id'), pos_op&.dig('org_unit_id'), []],
+      ['bmhsec', 'bmhsec123', 'Budi Santoso', 'budi@planning.local', 'section_head', pos_bmh&.dig('id'), pos_bmh&.dig('org_unit_id'), [['Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Simpang Heran']]],
+      ['viewer', 'viewer123', 'Management Viewer', 'viewer@planning.local', 'viewer', nil, nil, []]
+    ]
+    defaults.each do |u, pw, name, email, role, pid, ouid, scopes|
+      salt = SecureRandom.hex(8)
+      uid = db.insert('users', {
+        username: u, password_hash: Auth.hash_password(pw, salt), salt: salt,
+        full_name: name, email: email, role: role,
+        position_id: pid, org_unit_id: ouid, is_active: 1
+      })
+      scopes.each do |reg, mitra, comp, dist|
+        db.insert('user_scopes', {
+          user_id: uid, region: reg, mitra: mitra, company: comp, district: dist
+        })
+      end
+    end
+  end
+
+  def self.seed_sample_employees(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM employees')['c'].to_i > 0
+
+    pos_map = db.query('SELECT id, code, location_id FROM positions').each_with_object({}) { |p, h| h[p['code']] = p }
+    emps = [
+      ['PLN-0001', 'Hendra Wijaya', '3171011205750001', 'L', '1975-05-12', 'hendra.w@planning.local', '0812-1000-0001', 'S2', 'Kehutanan', '2004-03-01', 14, 'POS-DIV-01', 'Band E1'],
+      ['PLN-0002', 'Rina Hartati', '3171024408810002', 'P', '1981-08-04', 'rina.h@planning.local', '0812-1000-0002', 'S2', 'Manajemen Hutan', '2008-07-15', 11, 'POS-OP-H', 'Band M2'],
+      ['PLN-0003', 'Adi Nugroho', '3171031902830003', 'L', '1983-02-19', 'adi.n@planning.local', '0812-1000-0003', 'S2', 'Sistem Informasi / GIS', '2010-01-10', 11, 'POS-FMIS-H', 'Band M2'],
+      ['PLN-0004', 'Siti Rahmawati', '3171045511820004', 'P', '1982-11-15', 'siti.r@planning.local', '0812-1000-0004', 'S2', 'Ekonomi Sumber Daya Hutan', '2009-09-01', 11, 'POS-STR-H', 'Band M2'],
+      ['PLN-0005', 'Darmawan Putra', '3171052306800005', 'L', '1980-06-23', 'darmawan.p@planning.local', '0812-1000-0005', 'S2', 'Silvikultur', '2007-04-02', 11, 'POS-FR-H', 'Band M2'],
+      ['PLN-0006', 'Maya Kusuma', '3171066709840006', 'P', '1984-09-27', 'maya.k@planning.local', '0812-1000-0006', 'S2', 'Hidrologi / Ilmu Tanah', '2011-05-12', 10, 'POS-PLM-H', 'Band M1'],
+      ['PLN-0007', 'Fajar Prasetyo', '1671011404860007', 'L', '1986-04-14', 'fajar.p@planning.local', '0812-1000-0007', 'S1', 'Kehutanan', '2012-08-01', 9, 'POS-OP-SUM-H', 'Band S3'],
+      ['PLN-0008', 'Budi Santoso', '1671022103890008', 'L', '1989-03-21', 'budi.s@planning.local', '0812-1000-0008', 'S1', 'Manajemen Hutan', '2015-02-01', 8, 'POS-OP-BMH-S', 'Band S2'],
+      ['PLN-0009', 'Riko Saputra', '1671031005950009', 'L', '1995-05-10', 'riko.s@planning.local', '0812-1000-0009', 'S1', 'Kehutanan', '2021-01-15', 6, 'POS-OP-BMH-O', 'Band O3'],
+      ['PLN-0010', 'Nadia Lestari', '1671044807960010', 'P', '1996-07-08', 'nadia.l@planning.local', '0812-1000-0010', 'S1', 'Perencanaan Wilayah', '2022-03-01', 5, 'POS-OP-BMH-O', 'Band O2'],
+      ['PLN-0011', 'Agus Setiawan', '1471010901880011', 'L', '1988-01-09', 'agus.s@planning.local', '0812-1000-0011', 'S1', 'Kehutanan', '2014-06-01', 8, 'POS-OP-RPP-S', 'Band S2'],
+      ['PLN-0012', 'Dewi Anggraini', '3171075102900012', 'P', '1990-02-11', 'dewi.a@planning.local', '0812-1000-0012', 'S1', 'Geografi / Penginderaan Jauh', '2016-04-01', 9, 'POS-FMIS-GIS-S', 'Band S3'],
+      ['PLN-0013', 'Kevin Pratama', '3171082808920013', 'L', '1992-08-28', 'kevin.p@planning.local', '0812-1000-0013', 'S1', 'Geodesi', '2018-09-10', 8, 'POS-FMIS-SP', 'Band SP2'],
+      ['PLN-0014', 'Tari Wulandari', '3171096012970014', 'P', '1997-12-20', 'tari.w@planning.local', '0812-1000-0014', 'S1', 'Informatika', '2023-02-01', 5, 'POS-FMIS-O', 'Band O2'],
+      ['PLN-0015', 'Arif Hidayat', '3171101503870015', 'L', '1987-03-15', 'arif.h@planning.local', '0812-1000-0015', 'S2', 'Kehutanan', '2013-11-01', 9, 'POS-STR-S', 'Band S3'],
+      ['PLN-0016', 'Lina Marlina', '3171115206930016', 'P', '1993-06-12', 'lina.m@planning.local', '0812-1000-0016', 'S1', 'Riset Operasi / Matematika', '2019-07-01', 8, 'POS-STR-SP', 'Band SP2'],
+      ['PLN-0017', 'Bagus Mahendra', '3171120411950017', 'L', '1995-11-04', 'bagus.m@planning.local', '0812-1000-0017', 'S1', 'Akuntansi', '2021-08-01', 6, 'POS-STR-O', 'Band O3'],
+      ['PLN-0018', 'Yusuf Kurniawan', '3171131907890018', 'L', '1989-07-19', 'yusuf.k@planning.local', '0812-1000-0018', 'S1', 'Biometrika Hutan', '2015-10-01', 8, 'POS-FR-GY-S', 'Band S2'],
+      ['PLN-0019', 'Fitri Handayani', '3171144304920019', 'P', '1992-04-03', 'fitri.h@planning.local', '0812-1000-0019', 'S2', 'Statistika Kehutanan', '2018-05-01', 8, 'POS-FR-SP', 'Band SP2'],
+      ['PLN-0020', 'Teguh Widodo', '1671051608900020', 'L', '1990-08-16', 'teguh.w@planning.local', '0812-1000-0020', 'S1', 'Teknik Pengairan', '2016-11-01', 8, 'POS-PLM-HYD-S', 'Band S2'],
+      ['PLN-0021', 'Indah Permata', '1671065909960021', 'P', '1996-09-19', 'indah.p@planning.local', '0812-1000-0021', 'S1', 'Ilmu Tanah', '2022-06-01', 5, 'POS-PLM-O', 'Band O2']
+    ]
+
+    emps.each do |no, name, nik, gender, bdate, email, phone, edu, major, join_d, grade, pos_code, sal|
+      pos = pos_map[pos_code]
+      loc_id = pos ? pos['location_id'] : nil
+      eid = db.insert('employees', {
+        emp_no: no, full_name: name, nik: nik, gender: gender, birth_date: bdate,
+        email: email, phone: phone, education: edu, major: major, join_date: join_d,
+        employment_status: 'PERMANENT', grade: grade, base_location_id: loc_id,
+        salary_band: sal, is_active: 1
+      })
+      if pos
+        db.insert('assignments', {
+          employee_id: eid, position_id: pos['id'], location_id: loc_id,
+          assignment_type: 'PRIMARY', start_date: join_d, is_current: 1
+        })
+      end
+    end
+  end
+end

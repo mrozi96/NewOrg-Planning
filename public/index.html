@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NewOrg-Planning — Integrated Planning Division (HTI)</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon">NP</div>
+        <div>
+          <h1>NewOrg-Planning</h1>
+          <p>Integrated Planning Division — HTI Forestry</p>
+        </div>
+      </div>
+      <form id="login-form" class="form-stack">
+        <label>
+          <span>Username</span>
+          <input type="text" id="login-username" placeholder="contoh: admin" required autocomplete="username">
+        </label>
+        <label>
+          <span>Password</span>
+          <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password">
+        </label>
+        <div id="login-error" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block">Masuk ke Aplikasi</button>
+      </form>
+      <div class="login-hint">
+        <div class="hint-title">Akun Demo (Fase 0 &amp; 1)</div>
+        <div class="hint-grid">
+          <button type="button" class="chip-btn" data-fill="admin:admin123">admin (Super Admin)</button>
+          <button type="button" class="chip-btn" data-fill="hradmin:hradmin123">hradmin (HR Admin)</button>
+          <button type="button" class="chip-btn" data-fill="divhead:divhead123">divhead (Div Head)</button>
+          <button type="button" class="chip-btn" data-fill="ophead:ophead123">ophead (Dept Head OP)</button>
+          <button type="button" class="chip-btn" data-fill="bmhsec:bmhsec123">bmhsec (Sec BMH)</button>
+          <button type="button" class="chip-btn" data-fill="viewer:viewer123">viewer (Read-Only)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon sm">NP</div>
+        <div>
+          <div class="brand-name">NewOrg-Planning</div>
+          <div class="brand-sub">HTI Division Portal</div>
+        </div>
+      </div>
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <div class="nav-section">Ringkasan</div>
+        <a href="#dashboard" class="nav-item" data-view="dashboard">
+          <span class="nav-dot"></span><span>Dashboard</span>
+        </a>
+        <div class="nav-section">Fase 1 — Organisasi</div>
+        <a href="#profile" class="nav-item" data-view="profile">
+          <span class="nav-dot"></span><span>Profil &amp; Visi Misi</span>
+        </a>
+        <a href="#org" class="nav-item" data-view="org">
+          <span class="nav-dot"></span><span>Struktur &amp; OChart</span>
+        </a>
+        <a href="#manning" class="nav-item" data-view="manning">
+          <span class="nav-dot"></span><span>Standard Manning</span>
+        </a>
+        <a href="#employees" class="nav-item" data-view="employees">
+          <span class="nav-dot"></span><span>Aktual Man Power</span>
+        </a>
+        <div class="nav-section">Fase 0 — Fondasi</div>
+        <a href="#master" class="nav-item" data-view="master">
+          <span class="nav-dot"></span><span>Master Data</span>
+        </a>
+        <a href="#admin" class="nav-item" data-view="admin" data-perm="view_audit">
+          <span class="nav-dot"></span><span>User &amp; Audit Log</span>
+        </a>
+        <div class="nav-section">Segera Hadir</div>
+        <div class="nav-item disabled"><span>Role Charter &amp; JD</span><span class="badge-soon">F2</span></div>
+        <div class="nav-item disabled"><span>Approval Inbox</span><span class="badge-soon">F2</span></div>
+        <div class="nav-item disabled"><span>KPI Cascading</span><span class="badge-soon">F3</span></div>
+        <div class="nav-item disabled"><span>Budget &amp; PR/PO</span><span class="badge-soon">F4</span></div>
+        <div class="nav-item disabled"><span>Monitoring Aset</span><span class="badge-soon">F5</span></div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div class="user-avatar" id="user-avatar">A</div>
+          <div class="user-meta">
+            <div class="user-name" id="user-name">-</div>
+            <div class="user-role" id="user-role">-</div>
+          </div>
+        </div>
+        <button id="btn-logout" class="btn btn-ghost btn-sm btn-block">Keluar</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="btn-icon" aria-label="Menu">&#9776;</button>
+          <div>
+            <h2 id="page-title">Dashboard</h2>
+            <p id="page-subtitle" class="subtitle"></p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div id="scope-indicator" class="scope-pill hidden"></div>
+          <span class="fy-pill">FY 2026</span>
+        </div>
+      </header>
+      <main id="content" class="content"></main>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-box" class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Modal</h3>
+        <button id="modal-close" class="btn-icon">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Drawer (Position Detail) -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden">
+    <div id="drawer-box" class="drawer-box">
+      <div class="drawer-header">
+        <h3 id="drawer-title">Detail</h3>
+        <button id="drawer-close" class="btn-icon">&times;</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/dashboard.js"></script>
+  <script src="/js/profile.js"></script>
+  <script src="/js/org.js"></script>
+  <script src="/js/manpower.js"></script>
+  <script src="/js/master.js"></script>
+  <script src="/js/admin.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
