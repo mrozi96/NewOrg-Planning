@@ -35,7 +35,8 @@ module Auth
     manage_org: %w[super_admin hr_admin],
     manage_manpower: %w[super_admin hr_admin],
     view_sensitive_hr: %w[super_admin hr_admin],
-    view_audit: %w[super_admin hr_admin division_head]
+    view_audit: %w[super_admin hr_admin division_head],
+    manage_charter: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head]
   }.freeze
 
   def self.hash_password(password, salt)

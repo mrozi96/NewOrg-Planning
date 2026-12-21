@@ -69,7 +69,23 @@ window.App = {
       scopeEl.classList.add('hidden');
     }
 
+    this.refreshApprovalBadge();
     this.routeFromHash();
+  },
+
+  async refreshApprovalBadge() {
+    try {
+      const res = await API.get('/api/approvals/pending-count');
+      this.updateApprovalBadge(res.count || 0);
+    } catch (_) {}
+  },
+
+  updateApprovalBadge(count) {
+    const el = document.getElementById('nav-approval-badge');
+    if (!el) return;
+    const n = Number(count || 0);
+    el.textContent = String(n);
+    el.classList.toggle('hidden', n <= 0);
   },
 
   async handleLogin(e) {
@@ -116,6 +132,8 @@ window.App = {
       org: ['Struktur Organisasi & OChart', 'Division → 5 Department → Sub Dept → Section & Posisi'],
       manning: ['Standard Manning & Gap', 'Perbandingan formasi standar vs aktual manpower'],
       employees: ['Aktual Man Power', 'Direktori lengkap karyawan divisi Planning + Import Excel/CSV'],
+      charter: ['Role Charter & Job Description', 'Integrasi JD cascading dari Division Head sampai bawah'],
+      approval: ['Approval Inbox & Tracking', 'Persetujuan dokumen berjenjang (bawah → atas)'],
       master: ['Master Data', 'Lokasi 4-level, Grade Band 1–20, dan Matriks Limit Approval'],
       admin: ['User & Audit Log', 'Manajemen pengguna, RBAC/scope lokasi, dan jejak audit']
     }[view] || ['Dashboard', ''];
@@ -132,6 +150,8 @@ window.App = {
       else if (view === 'org') await OrgView.render(container);
       else if (view === 'manning') await ManpowerView.renderManning(container);
       else if (view === 'employees') await ManpowerView.renderEmployees(container);
+      else if (view === 'charter') await CharterView.render(container);
+      else if (view === 'approval') await ApprovalView.render(container);
       else if (view === 'master') await MasterView.render(container);
       else if (view === 'admin') await AdminView.render(container);
       else await DashboardView.render(container);

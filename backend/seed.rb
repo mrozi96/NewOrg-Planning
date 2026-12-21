@@ -2,6 +2,8 @@
 require 'json'
 require_relative 'auth'
 require_relative 'organization'
+require_relative 'workflow'
+require_relative 'role_charter'
 
 module Seed
   def self.run!(db)
@@ -12,6 +14,7 @@ module Seed
     seed_org_and_positions(db)
     seed_users(db)
     seed_sample_employees(db)
+    seed_role_charters(db)
   end
 
   def self.seed_locations(db)
@@ -293,6 +296,158 @@ module Seed
           assignment_type: 'PRIMARY', start_date: join_d, is_current: 1
         })
       end
+    end
+  end
+
+  def self.seed_role_charters(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM role_charters')['c'].to_i > 0
+
+    pos_map = db.query('SELECT id, code, title, location_id FROM positions').each_with_object({}) { |p, h| h[p['code']] = p }
+    add_rc = lambda do |pos_code, status, purpose, auth_notes, qual, comps, kpis, rels|
+      p = pos_map[pos_code]
+      return nil unless p
+      db.insert('role_charters', {
+        position_id: p['id'],
+        version: 1,
+        fiscal_year: 2026,
+        status: status,
+        job_purpose: purpose,
+        authority_notes: auth_notes,
+        qualifications: qual,
+        competencies_json: JSON.generate(comps),
+        kpi_highlights_json: JSON.generate(kpis),
+        working_relationships_json: JSON.generate(rels),
+        updated_by: 'system',
+        approved_by: status == 'APPROVED' ? 'system' : nil,
+        approved_at: status == 'APPROVED' ? Time.now.utc.strftime('%Y-%m-%d %H:%M:%S') : nil
+      })
+    end
+
+    add_acc = lambda do |rc_id, pos_code, parent_id, code, area, statement, output, weight, ord|
+      p = pos_map[pos_code]
+      return nil unless rc_id && p
+      db.insert('jd_accountabilities', {
+        role_charter_id: rc_id,
+        position_id: p['id'],
+        parent_accountability_id: parent_id,
+        code: code, area: area, statement: statement,
+        output_indicator: output, weight_pct: weight, sort_order: ord
+      })
+    end
+
+    # 1. Division Head (Top / Root)
+    rc_div = add_rc.call(
+      'POS-DIV-01', 'APPROVED',
+      'Memimpin seluruh strategi, tata kelola, dan eksekusi Divisi Planning HTI untuk memastikan kesinambungan pasokan kayu (Wood Supply 10Y), akurasi sistem FMIS, produktivitas tegakan, dan kepatuhan pengelolaan lahan gambut.',
+      'Menyetujui RKU/RKT/BPC/RO divisi, anggaran Capex/Opex divisi, PR >= Rp 500 jt, dan Role Charter seluruh kepala departemen.',
+      'S2 Kehutanan / Manajemen; min. 12 tahun pengalaman di HTI & perencanaan strategis.',
+      ['Strategic Leadership', 'Forestry Planning', 'Financial Acumen', 'Stakeholder Management'],
+      ['Akurasi Wood Supply 10Y >= 95%', 'Fill Rate Manpower Planning >= 92%', 'Kepatuhan RKU/RKT 100%'],
+      ['Internal: COO, Mill Supply, Operations, Finance', 'External: KLHK, BRGM, Mitra Kehutanan']
+    )
+    a_div_op  = add_acc.call(rc_div, 'POS-DIV-01', nil, 'DIV-A1', 'Operational Alignment', 'Memastikan seluruh rencana operasional tahunan (BPC/RO) di Region & Distrik selaras dengan kapasitas mill dan target divisi.', 'Rencana BPC/RO disahkan tepat waktu & deviasi < 5%', 25, 1)
+    a_div_fms = add_acc.call(rc_div, 'POS-DIV-01', nil, 'DIV-A2', 'FMIS & Digitalisasi', 'Mengawal integrasi Forest Management Information System (FMIS) dan WebGIS sebagai single source of truth.', 'Adopsi sistem 100% di seluruh Region/Distrik', 20, 2)
+    a_div_str = add_acc.call(rc_div, 'POS-DIV-01', nil, 'DIV-A3', 'Strategic Wood Supply', 'Menjamin ketahanan pasokan kayu jangka panjang 10 tahun dan pengendalian anggaran divisi.', 'Dokumen SwS 10Y & Budget Tahunan tercapai', 25, 3)
+    a_div_fr  = add_acc.call(rc_div, 'POS-DIV-01', nil, 'DIV-A4', 'Forest Resources & Yield', 'Memastikan validitas data inventaris hutan, biometrika, dan proyeksi Growth & Yield.', 'Akurasi model MAI & standing stock >= 92%', 15, 4)
+    a_div_plm = add_acc.call(rc_div, 'POS-DIV-01', nil, 'DIV-A5', 'Peat Land Sustainability', 'Menjamin kepatuhan praktik terbaik pengelolaan lahan gambut & hidrologi di seluruh konsesi.', 'Kepatuhan TMA & regulasi gambut 100%', 15, 5)
+
+    # 2. 5 Department Heads (each linked to Division Head's accountabilities)
+    rc_op = add_rc.call(
+      'POS-OP-H', 'APPROVED',
+      'Mengkoordinasikan penyusunan dan pengendalian rencana operasional tahunan (BPC/RO) di seluruh Region, Mitra, Company, dan Distrik.',
+      'Menyetujui PR sesuai budget Rp 50–500 jt, JD Section/Sub Dept OP, dan revisi RO regional.',
+      'S1/S2 Kehutanan; min. 8 tahun pengalaman perencanaan operasional HTI.',
+      ['Operational Planning', 'Regional Coordination', 'Problem Solving', 'Leadership'],
+      ['Ketepatan waktu submit BPC/RO 100%', 'Realisasi tanam & panen vs rencana >= 95%'],
+      ['Internal: Region Heads, District Planners, Strategic Planning', 'External: Mitra HTI']
+    )
+    a_op_1 = add_acc.call(rc_op, 'POS-OP-H', a_div_op, 'OP-A1', 'BPC & RO Regional', 'Menyusun dan memvalidasi rencana operasional tanam/panen tahunan dan bulanan seluruh wilayah.', 'Dokumen BPC/RO disetujui sebelum cut-off', 50, 1)
+    add_acc.call(rc_op, 'POS-OP-H', a_div_op, 'OP-A2', 'Monitoring Kinerja Distrik', 'Melakukan evaluasi deviasi rencana vs aktual di lapangan serta eskalasi bottleneck.', 'Laporan closing bulanan & action plan', 50, 2)
+
+    rc_fmis = add_rc.call(
+      'POS-FMIS-H', 'APPROVED',
+      'Mengelola arsitektur, kualitas data, dan pengembangan FMIS serta WebGIS untuk mendukung keputusan perencanaan.',
+      'Menyetujui spesifikasi data geospasial & akses sistem FMIS.',
+      'S1/S2 GIS / Sistem Informasi; min. 7 tahun pengalaman.',
+      ['GIS & Remote Sensing', 'Data Governance', 'System Architecture'],
+      ['Uptime FMIS >= 99.5%', 'Update citra & peta petak sesuai SLA'],
+      ['Internal: IT, All Planning Depts, Field Teams']
+    )
+    add_acc.call(rc_fmis, 'POS-FMIS-H', a_div_fms, 'FMIS-A1', 'Platform FMIS & WebGIS', 'Mengembangkan dan memelihara platform WebGIS & database petak terintegrasi.', 'Release fitur tepat waktu & data konsisten', 60, 1)
+    add_acc.call(rc_fmis, 'POS-FMIS-H', a_div_fms, 'FMIS-A2', 'Remote Sensing & Audit Peta', 'Menjamin akurasi batas konsesi, RKU/RKT, dan hasil interpretasi citra satelit.', 'Error topologi < 1%', 40, 2)
+
+    rc_str = add_rc.call(
+      'POS-STR-H', 'APPROVED',
+      'Memimpin perencanaan jangka panjang (SwS 10Y), penyusunan RKU, dan kontrol anggaran Capex/Opex divisi.',
+      'Merekomendasikan skenario SwS 10Y dan pagu budget tahunan ke Division Head.',
+      'S1/S2 Kehutanan / Ekonomi Hutan; min. 8 tahun pengalaman.',
+      ['Long-Term Modeling', 'Budgeting & Control', 'Policy Analysis'],
+      ['Simulasi skenario SwS selesai tepat waktu', 'Varians budget divisi <= 5%'],
+      ['Internal: Finance, Mill Planning, Top Management']
+    )
+    add_acc.call(rc_str, 'POS-STR-H', a_div_str, 'STR-A1', 'Wood Supply 10Y & RKU', 'Menjalankan simulasi optimasi pasokan kayu dan kesesuaian terhadap RKU.', 'Skenario baseline & alternatif disahkan', 60, 1)
+    add_acc.call(rc_str, 'POS-STR-H', a_div_str, 'STR-A2', 'Budget & Performance Control', 'Mengkoordinasikan penyusunan budget tahunan dan tracking KPI lintas departemen.', 'Laporan KPI & budget bulanan', 40, 2)
+
+    rc_fr = add_rc.call(
+      'POS-FR-H', 'APPROVED',
+      'Bertanggung jawab atas inventarisasi tegakan, pengelolaan PSP, dan keandalan model Growth & Yield.',
+      'Mengesahkan kurva MAI/TRV standar perencanaan.',
+      'S1/S2 Silvikultur / Biometrika; min. 7 tahun pengalaman.',
+      ['Biometrics', 'Forest Inventory', 'Statistical Modeling'],
+      ['Pembaruan PSP >= 95%', 'MAPE proyeksi volume <= 8%'],
+      ['Internal: R&D, Strategic Planning, Field Inventory']
+    )
+    add_acc.call(rc_fr, 'POS-FR-H', a_div_fr, 'FR-A1', 'Growth & Yield Modeling', 'Memperbarui tabel hasil, kurva MAI, dan proyeksi volume tegakan.', 'Model G&Y tervalidasi per spesies/site', 100, 1)
+
+    rc_plm = add_rc.call(
+      'POS-PLM-H', 'APPROVED',
+      'Memastikan penerapan praktik terbaik pengelolaan lahan gambut, hidrologi, dan kepatuhan regulasi.',
+      'Menyetujui SOP pemantauan TMA dan rekomendasi tata air gambut.',
+      'S1/S2 Ilmu Tanah / Hidrologi; min. 7 tahun pengalaman.',
+      ['Peat Hydrology', 'Environmental Compliance', 'SOP Development'],
+      ['Kepatuhan titik TMA 100%', 'Zero sanksi lingkungan terkait gambut'],
+      ['Internal: Sustainability, Operations', 'External: KLHK, BRGM']
+    )
+    add_acc.call(rc_plm, 'POS-PLM-H', a_div_plm, 'PLM-A1', 'Hidrologi & Kepatuhan Gambut', 'Memantau kepatuhan TMA dan merumuskan best practices tata air.', 'Laporan kepatuhan TMA bulanan 100%', 100, 1)
+
+    # 3. Cascading below OP Head -> Sub Dept Sumatra -> Section BMH -> Officer BMH
+    rc_op_sum = add_rc.call(
+      'POS-OP-SUM-H', 'APPROVED',
+      'Mengawal perencanaan operasional regional Sumatra dan memastikan konsolidasi BPC/RO semua company & distrik Sumatra.',
+      'Mereview BPC/RO distrik Sumatra sebelum naik ke Dept Head OP.',
+      'S1 Kehutanan; min. 6 tahun pengalaman.',
+      ['Regional Planning', 'Team Coaching', 'Data Accuracy'],
+      ['Seluruh distrik Sumatra submit tepat waktu'],
+      ['Internal: District Planners Sumatra, Dept Head OP']
+    )
+    a_op_sum_1 = add_acc.call(rc_op_sum, 'POS-OP-SUM-H', a_op_1, 'OPSUM-A1', 'Konsolidasi BPC/RO Sumatra', 'Mengkonsolidasi dan mengevaluasi rencana tanam/panen seluruh distrik di Region Sumatra.', 'Rekap BPC/RO Sumatra tervalidasi', 100, 1)
+
+    rc_op_bmh = add_rc.call(
+      'POS-OP-BMH-S', 'DRAFT',
+      'Memimpin penyusunan rencana operasional detail petak (planting, maintenance, harvesting) di Distrik Simpang Heran (PT BMH).',
+      'Menyetujui PR rutin <= Rp 50 jt dan jadwal kerja tim planning distrik.',
+      'S1 Kehutanan; min. 4 tahun pengalaman.',
+      ['Petak Planning', 'GIS Dasar', 'Leadership'],
+      ['Akurasi rencana petak BMH >= 95%', 'Closing bulanan <= H+3'],
+      ['Internal: District Manager BMH, Sub Dept Reg. Sumatra']
+    )
+    a_bmh_1 = add_acc.call(rc_op_bmh, 'POS-OP-BMH-S', a_op_sum_1, 'BMH-A1', 'Rencana Petak BMH', 'Menyusun peta & jadwal operasional tahunan/bulanan seluruh kompartemen BMH.', 'Rencana petak BMH terverifikasi', 100, 1)
+
+    rc_bmh_o = add_rc.call(
+      'POS-OP-BMH-O', 'DRAFT',
+      'Membantu pengumpulan data lapangan, verifikasi peta petak, dan penyusunan laporan progres mingguan Distrik Simpang Heran.',
+      'Tidak memiliki otoritas approval finansial.',
+      'D3/S1 Kehutanan / Geografi.',
+      ['Data Entry', 'GPS & Mapping', 'Reporting'],
+      ['Ketepatan input data mingguan 100%'],
+      ['Internal: Section Head Planning BMH, Mandor Lapangan']
+    )
+    add_acc.call(rc_bmh_o, 'POS-OP-BMH-O', a_bmh_1, 'BMHO-A1', 'Input & Verifikasi Data Petak', 'Melakukan pengecekan lapangan dan pembaruan data petak pada sistem.', 'Laporan progres mingguan tepat waktu', 100, 1)
+
+    # Submit BMH Section Head's Role Charter so the Approval Inbox has a live example immediately
+    bmh_user = db.query_one("SELECT id, full_name, username, role, position_id FROM users WHERE username = 'bmhsec'")
+    if bmh_user && rc_op_bmh
+      RoleCharter.submit_for_approval(db, rc_op_bmh, actor: bmh_user, comment: 'Mohon review & persetujuan Role Charter Section Head Planning BMH FY 2026.')
     end
   end
 end

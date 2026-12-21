@@ -188,6 +188,7 @@ handler = proc do |req, res|
           'org_counts' => org_counts.each_with_object({}) { |r, h| h[r['unit_type']] = r['c'].to_i },
           'location_count' => loc_count,
           'employee_count' => emp_count,
+          'pending_approvals' => Workflow.pending_count(db, user: user),
           'recent_audits' => recent_audits
         })
       end
@@ -456,6 +457,68 @@ handler = proc do |req, res|
         next unless require_perm(user, :view_audit, res)
         items = Audit.list(db, entity_type: q['entity_type'], action: q['action'], q: q['q'], limit: (q['limit'] || 100).to_i)
         next json_res(res, 200, { 'items' => items })
+      end
+
+      # --- M4: Role Charter & Job Description (Cascading) ---
+      if path == '/api/charters' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        next json_res(res, 200, { 'items' => RoleCharter.list_for_positions(db, fiscal_year: fy) })
+      end
+
+      if path == '/api/charters/cascade' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        next json_res(res, 200, RoleCharter.cascading_tree(db, root_position_id: q['root_position_id'], fiscal_year: fy))
+      end
+
+      if (m = path.match(%r{\A/api/charters/position/(\d+)\z})) && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        next json_res(res, 200, RoleCharter.get_by_position(db, m[1].to_i, fiscal_year: fy))
+      end
+
+      if path == '/api/charters' && method == 'POST'
+        next unless require_perm(user, :manage_charter, res)
+        next json_res(res, 200, RoleCharter.upsert_charter(db, read_json(req), actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/charters/(\d+)/accountabilities\z})) && method == 'POST'
+        next unless require_perm(user, :manage_charter, res)
+        next json_res(res, 200, RoleCharter.save_accountability(db, m[1].to_i, read_json(req), actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/accountabilities/(\d+)\z})) && method == 'DELETE'
+        next unless require_perm(user, :manage_charter, res)
+        next json_res(res, 200, RoleCharter.delete_accountability(db, m[1].to_i, actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/charters/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_charter, res)
+        d = read_json(req)
+        next json_res(res, 200, RoleCharter.submit_for_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      # --- M9: Approval Workflow Engine ---
+      if path == '/api/approvals/pending-count' && method == 'GET'
+        next json_res(res, 200, { 'count' => Workflow.pending_count(db, user: user) })
+      end
+
+      if path == '/api/approvals' && method == 'GET'
+        items = Workflow.list_requests(
+          db, user: user,
+          scope: (q['scope'] || 'all'),
+          status: q['status'],
+          doc_type: q['doc_type']
+        )
+        next json_res(res, 200, { 'items' => items, 'pending_count' => Workflow.pending_count(db, user: user) })
+      end
+
+      if (m = path.match(%r{\A/api/approvals/(\d+)\z})) && method == 'GET'
+        next json_res(res, 200, { 'item' => Workflow.get_request(db, m[1].to_i, user: user) })
+      end
+
+      if (m = path.match(%r{\A/api/approvals/(\d+)/act\z})) && method == 'POST'
+        d = read_json(req)
+        item = Workflow.act_on_request(db, request_id: m[1].to_i, action: d['action'], comment: d['comment'], actor: user)
+        next json_res(res, 200, { 'item' => item, 'pending_count' => Workflow.pending_count(db, user: user) })
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })

@@ -224,3 +224,106 @@ CREATE INDEX IF NOT EXISTS idx_assignments_pos ON assignments(position_id, is_cu
 CREATE INDEX IF NOT EXISTS idx_assignments_emp ON assignments(employee_id, is_current);
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+
+-- ============================================================================
+-- FASE 2: M9 APPROVAL WORKFLOW ENGINE (Shared Service)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_no TEXT NOT NULL UNIQUE,
+  doc_type TEXT NOT NULL,           -- JD, KPI_TARGET, KPI_ACTUAL, BUDGET_CAPEX, BUDGET_OPEX, PR_BUDGETED, PR_SPECIAL, ASSET_TRANSFER
+  entity_type TEXT NOT NULL,        -- role_charter, kpi_target, budget, pr, asset_transfer, etc.
+  entity_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT,
+  amount REAL NOT NULL DEFAULT 0,
+  special_justification TEXT,
+  requester_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  requester_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED', 'CANCELLED')),
+  current_step_order INTEGER NOT NULL DEFAULT 1,
+  sla_due_at TEXT,
+  submitted_at TEXT,
+  completed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS approval_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES approval_requests(id) ON DELETE CASCADE,
+  step_order INTEGER NOT NULL,
+  step_label TEXT NOT NULL,
+  approver_level TEXT,              -- SECTION_HEAD, SUB_DEPT_HEAD, DEPT_HEAD, DIVISION_HEAD
+  approver_role TEXT,               -- optional role: hr_admin, finance, procurement
+  approver_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL,
+  approver_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'WAITING' CHECK (status IN ('WAITING', 'PENDING', 'APPROVED', 'REVISION', 'REJECTED', 'SKIPPED')),
+  acted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  acted_by_name TEXT,
+  comment TEXT,
+  acted_at TEXT,
+  UNIQUE (request_id, step_order)
+);
+
+CREATE TABLE IF NOT EXISTS approval_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES approval_requests(id) ON DELETE CASCADE,
+  step_id INTEGER REFERENCES approval_steps(id) ON DELETE SET NULL,
+  actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL,
+  action TEXT NOT NULL,             -- SUBMIT, RESUBMIT, APPROVE, REVISION, REJECT, CANCEL, COMMENT
+  comment TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- ============================================================================
+-- FASE 2: M4 ROLE CHARTER & JOB DESCRIPTION (CASCADING)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS role_charters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL DEFAULT 1,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED', 'ARCHIVED')),
+  job_purpose TEXT NOT NULL,
+  authority_notes TEXT,
+  qualifications TEXT,
+  competencies_json TEXT NOT NULL DEFAULT '[]',
+  kpi_highlights_json TEXT NOT NULL DEFAULT '[]',
+  working_relationships_json TEXT NOT NULL DEFAULT '[]',
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  updated_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (position_id, fiscal_year, version)
+);
+
+CREATE TABLE IF NOT EXISTS jd_accountabilities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role_charter_id INTEGER NOT NULL REFERENCES role_charters(id) ON DELETE CASCADE,
+  position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  parent_accountability_id INTEGER REFERENCES jd_accountabilities(id) ON DELETE SET NULL,
+  code TEXT NOT NULL,
+  area TEXT NOT NULL,
+  statement TEXT NOT NULL,
+  output_indicator TEXT,
+  weight_pct REAL NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_ap_req_status ON approval_requests(status, doc_type);
+CREATE INDEX IF NOT EXISTS idx_ap_req_entity ON approval_requests(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_ap_steps_req ON approval_steps(request_id, step_order);
+CREATE INDEX IF NOT EXISTS idx_ap_steps_pending ON approval_steps(status, approver_role, approver_level);
+CREATE INDEX IF NOT EXISTS idx_ap_actions_req ON approval_actions(request_id, id);
+CREATE INDEX IF NOT EXISTS idx_rc_pos ON role_charters(position_id, fiscal_year, version);
+CREATE INDEX IF NOT EXISTS idx_jd_acc_rc ON jd_accountabilities(role_charter_id);
+CREATE INDEX IF NOT EXISTS idx_jd_acc_parent ON jd_accountabilities(parent_accountability_id);

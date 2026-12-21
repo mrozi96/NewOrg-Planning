@@ -604,3 +604,98 @@ tr:hover td { background: #f8fbf9; }
   .grid-2, .grid-3, .grid-4, .grid-5, .form-grid { grid-template-columns: 1fr; }
   .content { padding: 14px; }
 }
+
+/* Fase 2: Role Charter Cascading Tree & Approval Timeline */
+.badge-count {
+  background: #e07a16;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.cascade-node { margin-top: 10px; }
+.cascade-children {
+  margin-left: 26px;
+  padding-left: 14px;
+  border-left: 2px solid #c9d8d0;
+}
+.cascade-card {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--primary);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.depth-1 > .cascade-card { border-left-color: #1d5f8a; }
+.depth-2 > .cascade-card { border-left-color: #2f7d6e; }
+.depth-3 > .cascade-card { border-left-color: #a06207; }
+.depth-4 > .cascade-card { border-left-color: #7b8c84; }
+.cascade-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cascade-purpose { font-size: 13px; margin: 6px 0 0 26px; color: var(--text); }
+.cascade-accs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 26px; }
+.acc-pill {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.acc-link { color: var(--primary); font-weight: 700; }
+
+.info-strip {
+  background: var(--info-soft);
+  border: 1px solid #c4dceb;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.timeline { position: relative; padding-left: 20px; }
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--border-strong);
+}
+.timeline-item { position: relative; margin-bottom: 14px; }
+.tl-dot {
+  position: absolute;
+  left: -19px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #9aa8a1;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.timeline-item.st-APPROVED .tl-dot { background: var(--primary); }
+.timeline-item.st-PENDING .tl-dot { background: #e07a16; }
+.timeline-item.st-REJECTED .tl-dot { background: var(--danger); }
+.timeline-item.st-REVISION .tl-dot { background: var(--warn); }
+.tl-comment {
+  margin-top: 4px;
+  font-size: 12px;
+  background: var(--surface-alt);
+  border-left: 3px solid var(--border-strong);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
