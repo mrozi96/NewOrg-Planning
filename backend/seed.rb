@@ -4,6 +4,7 @@ require_relative 'auth'
 require_relative 'organization'
 require_relative 'workflow'
 require_relative 'role_charter'
+require_relative 'kpi'
 
 module Seed
   def self.run!(db)
@@ -15,6 +16,7 @@ module Seed
     seed_users(db)
     seed_sample_employees(db)
     seed_role_charters(db)
+    seed_kpis(db)
   end
 
   IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
@@ -567,5 +569,94 @@ module Seed
     if bmh_user && rc_op_bmh
       RoleCharter.submit_for_approval(db, rc_op_bmh, actor: bmh_user, comment: 'Mohon review & persetujuan Role Charter Section Head Planning BMH FY 2026.')
     end
+  end
+
+  def self.seed_kpis(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM kpi_targets')['c'].to_i > 0
+
+    pos_map = db.query('SELECT id, code, org_unit_id, location_id FROM positions WHERE is_active = 1').each_with_object({}) { |p, h| h[p['code']] = p }
+    add_kpi = lambda do |code, name, pos_code, parent_id, persp, unit, pol, freq, agg, weight, target, status|
+      p = pos_map[pos_code]
+      return nil unless p
+      db.insert('kpi_targets', {
+        fiscal_year: 2026,
+        code: code, name: name, position_id: p['id'], org_unit_id: p['org_unit_id'],
+        location_id: p['location_id'], parent_kpi_id: parent_id,
+        perspective: persp, unit: unit, polarity: pol, frequency: freq, aggregation: agg,
+        weight_pct: weight, target_annual: target,
+        score_cap: Kpi::DEFAULT_CAP, threshold_green: Kpi::DEFAULT_GREEN, threshold_yellow: Kpi::DEFAULT_YELLOW,
+        status: status, updated_by: 'system',
+        approved_by: status == 'APPROVED' ? 'system' : nil,
+        approved_at: status == 'APPROVED' ? Time.now.utc.strftime('%Y-%m-%d %H:%M:%S') : nil
+      })
+    end
+
+    add_act = lambda do |kpi_id, period_key, target_val, actual_val, status, notes|
+      return unless kpi_id
+      kpi = db.query_one('SELECT * FROM kpi_targets WHERE id = ?', [kpi_id])
+      return unless kpi
+      sc = Kpi.compute_score(target_val, actual_val, polarity: kpi['polarity'], weight_pct: kpi['weight_pct'],
+                             score_cap: kpi['score_cap'], threshold_green: kpi['threshold_green'], threshold_yellow: kpi['threshold_yellow'])
+      db.insert('kpi_actuals', {
+        kpi_target_id: kpi_id, fiscal_year: 2026, period_key: period_key,
+        period_no: Kpi.period_no_for(period_key), target_value: target_val, actual_value: actual_val,
+        achievement_pct: sc['achievement_pct'], weighted_score: sc['weighted_score'], rag_status: sc['rag_status'],
+        notes: notes, status: status, submitted_by: 'system',
+        approved_by: status == 'APPROVED' ? 'system' : nil,
+        approved_at: status == 'APPROVED' ? Time.now.utc.strftime('%Y-%m-%d %H:%M:%S') : nil
+      })
+    end
+
+    # Division Head KPIs (Total Weight = 100%)
+    k_div_ws  = add_kpi.call('KPI-DIV-01', 'Akurasi Wood Supply 10Y vs Mill Demand', 'POS-DIV-01', nil, 'WOOD_SUPPLY', '%', 'HIGHER_BETTER', 'QUARTERLY', 'AVG', 30, 95.0, 'APPROVED')
+    k_div_op  = add_kpi.call('KPI-DIV-02', 'Realisasi BPC/RO Tanam & Panen Divisi', 'POS-DIV-01', nil, 'PLANNING_OPS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 25, 95.0, 'APPROVED')
+    k_div_fms = add_kpi.call('KPI-DIV-03', 'Uptime & Adopsi FMIS / WebGIS', 'POS-DIV-01', nil, 'FMIS_GIS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 15, 99.0, 'APPROVED')
+    k_div_fr  = add_kpi.call('KPI-DIV-04', 'Akurasi Proyeksi Growth & Yield (MAPE)', 'POS-DIV-01', nil, 'FOREST_RESOURCES', '%', 'LOWER_BETTER', 'QUARTERLY', 'AVG', 15, 8.0, 'APPROVED')
+    k_div_plm = add_kpi.call('KPI-DIV-05', 'Kepatuhan Tinggi Muka Air (TMA) Gambut', 'POS-DIV-01', nil, 'PEAT_COMPLIANCE', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 15, 100.0, 'APPROVED')
+
+    add_act.call(k_div_ws, 'Q1', 95.0, 96.2, 'APPROVED', 'Skenario SwS Q1 selaras dengan mill demand.')
+    add_act.call(k_div_op, 'M01', 95.0, 95.5, 'APPROVED', 'Closing Jan on-track.')
+    add_act.call(k_div_op, 'M02', 95.0, 91.2, 'APPROVED', 'Curah hujan tinggi di Sumatra.')
+    add_act.call(k_div_op, 'M03', 95.0, 94.8, 'APPROVED', 'Recovery tanam di Maret.')
+    add_act.call(k_div_fms, 'M01', 99.0, 99.6, 'APPROVED', 'Uptime stabil.')
+    add_act.call(k_div_fms, 'M02', 99.0, 99.4, 'APPROVED', 'Release update layer RKU.')
+    add_act.call(k_div_fr, 'Q1', 8.0, 7.2, 'APPROVED', 'Error proyeksi lebih rendah dari batas 8%.')
+    add_act.call(k_div_plm, 'M01', 100.0, 100.0, 'APPROVED', 'Seluruh titik TMA patuh.')
+    add_act.call(k_div_plm, 'M02', 100.0, 98.5, 'APPROVED', '2 blok memerlukan perbaikan sekat kanal.')
+
+    # 5 Department Head KPIs (cascaded from Division Head)
+    k_op_1 = add_kpi.call('KPI-OP-01', 'Ketepatan Waktu Submit BPC/RO Regional', 'POS-OP-H', k_div_op, 'PLANNING_OPS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 50, 100.0, 'APPROVED')
+    k_op_2 = add_kpi.call('KPI-OP-02', 'Deviasi Rencana vs Aktual Tanam/Panen', 'POS-OP-H', k_div_op, 'PLANNING_OPS', '%', 'LOWER_BETTER', 'MONTHLY', 'AVG', 50, 5.0, 'APPROVED')
+    add_act.call(k_op_1, 'M01', 100.0, 100.0, 'APPROVED', 'Semua 8 region tepat waktu.')
+    add_act.call(k_op_1, 'M02', 100.0, 92.0, 'APPROVED', 'Keterlambatan di 1 region.')
+    add_act.call(k_op_2, 'M01', 5.0, 4.4, 'APPROVED', 'Deviasi terkendali.')
+    add_act.call(k_op_2, 'M02', 5.0, 6.8, 'APPROVED', 'Perlu evaluasi kontraktor panen.')
+
+    k_fmis_1 = add_kpi.call('KPI-FMIS-01', 'Uptime Server & WebGIS FMIS', 'POS-FMIS-H', k_div_fms, 'FMIS_GIS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 60, 99.5, 'APPROVED')
+    k_fmis_2 = add_kpi.call('KPI-FMIS-02', 'Error Topologi Peta Petak', 'POS-FMIS-H', k_div_fms, 'FMIS_GIS', '%', 'LOWER_BETTER', 'MONTHLY', 'AVG', 40, 1.0, 'APPROVED')
+    add_act.call(k_fmis_1, 'M01', 99.5, 99.8, 'APPROVED', 'Zero unplanned downtime.')
+    add_act.call(k_fmis_2, 'M01', 1.0, 0.85, 'APPROVED', 'Audit QA peta selesai.')
+
+    k_str_1 = add_kpi.call('KPI-STR-01', 'Penyelesaian Skenario SwS 10Y & RKU', 'POS-STR-H', k_div_ws, 'WOOD_SUPPLY', '%', 'HIGHER_BETTER', 'QUARTERLY', 'AVG', 60, 100.0, 'APPROVED')
+    k_str_2 = add_kpi.call('KPI-STR-02', 'Varians Realisasi Budget Divisi', 'POS-STR-H', k_div_ws, 'FINANCIAL', '%', 'LOWER_BETTER', 'QUARTERLY', 'AVG', 40, 5.0, 'APPROVED')
+    add_act.call(k_str_1, 'Q1', 100.0, 100.0, 'APPROVED', 'Skenario baseline & 2 alternatif selesai.')
+    add_act.call(k_str_2, 'Q1', 5.0, 4.1, 'APPROVED', 'Realisasi sesuai pagu.')
+
+    k_fr_1 = add_kpi.call('KPI-FR-01', 'Pembaruan Pengukuran PSP Tahunan', 'POS-FR-H', k_div_fr, 'FOREST_RESOURCES', '%', 'HIGHER_BETTER', 'QUARTERLY', 'AVG', 100, 95.0, 'APPROVED')
+    add_act.call(k_fr_1, 'Q1', 95.0, 96.0, 'APPROVED', 'Plot sampling Q1 selesai diukur.')
+
+    k_plm_1 = add_kpi.call('KPI-PLM-01', 'Kepatuhan Monitoring Titik TMA Gambut', 'POS-PLM-H', k_div_plm, 'PEAT_COMPLIANCE', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 100, 100.0, 'APPROVED')
+    add_act.call(k_plm_1, 'M01', 100.0, 100.0, 'APPROVED', 'Data sensor & manual lengkap.')
+    add_act.call(k_plm_1, 'M02', 100.0, 98.5, 'APPROVED', 'Tindak lanjut blok rawan kering.')
+
+    # Cascading down to OP Region Palembang -> District D.SIMPANG_TIGA (PT BMH)
+    k_plg = add_kpi.call('KPI-PLG-01', 'Ketepatan Closing Bulanan Distrik Region Palembang', 'POS-OP-PLG-H', k_op_1, 'PLANNING_OPS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 100, 100.0, 'APPROVED')
+    add_act.call(k_plg, 'M01', 100.0, 100.0, 'APPROVED', 'Semua distrik Palembang on-time.')
+    add_act.call(k_plg, 'M02', 100.0, 95.0, 'APPROVED', '1 distrik terlambat H+4.')
+
+    k_bmh = add_kpi.call('KPI-BMH-01', 'Akurasi Rencana Petak D.SIMPANG_TIGA', 'POS-DP-PLG-SIMPANG_TIGA-H', k_plg, 'PLANNING_OPS', '%', 'HIGHER_BETTER', 'MONTHLY', 'AVG', 60, 95.0, 'APPROVED')
+    k_bmh_2 = add_kpi.call('KPI-BMH-02', 'Waktu Penyelesaian Closing Bulanan (Hari)', 'POS-DP-PLG-SIMPANG_TIGA-H', k_plg, 'PLANNING_OPS', 'Hari', 'LOWER_BETTER', 'MONTHLY', 'AVG', 40, 3.0, 'DRAFT')
+    add_act.call(k_bmh, 'M01', 95.0, 96.0, 'APPROVED', 'Verifikasi petak selesai.')
+    add_act.call(k_bmh, 'M02', 95.0, 74.0, 'DRAFT', 'Kendala akses lapangan saat hujan deras.')
   end
 end

@@ -19,6 +19,9 @@ require 'master_data'
 require 'organization'
 require 'manpower'
 require 'importer'
+require 'workflow'
+require 'role_charter'
+require 'kpi'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -519,6 +522,125 @@ handler = proc do |req, res|
         d = read_json(req)
         item = Workflow.act_on_request(db, request_id: m[1].to_i, action: d['action'], comment: d['comment'], actor: user)
         next json_res(res, 200, { 'item' => item, 'pending_count' => Workflow.pending_count(db, user: user) })
+      end
+
+      # --- M5: KPI Management & Cascading ---
+      if path == '/api/kpi/template-targets.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_kpi_targets_neworg.csv"'
+        res.body = "code,name,position_code,parent_kpi_code,perspective,unit,polarity,frequency,aggregation,weight_pct,target_annual,threshold_green,threshold_yellow,score_cap\n" \
+                   "KPI-DIST-001,Akurasi Rencana Petak Distrik,POS-DP-PLG-SIMPANG_TIGA-H,KPI-PLG-01,PLANNING_OPS,%,HIGHER_BETTER,MONTHLY,AVG,50,95,99.9,80,120\n"
+        next
+      end
+
+      if path == '/api/kpi/template-actuals.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_kpi_actuals_neworg.csv"'
+        res.body = "kpi_code,period_key,actual_value,target_value,notes,evidence_url\n" \
+                   "KPI-BMH-01,M03,95.5,95,Closing Maret selesai tepat waktu,\n"
+        next
+      end
+
+      if path == '/api/kpi/export.csv' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        pf = q['period_filter'] || 'YTD'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = "attachment; filename=\"kpi_scorecard_#{fy}_#{pf}.csv\""
+        res.body = Kpi.export_csv(
+          db, user: user, fiscal_year: fy, period_filter: pf,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district']
+        )
+        next
+      end
+
+      if path == '/api/kpi/cascade' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        pf = q['period_filter'] || 'YTD'
+        next json_res(res, 200, Kpi.cascading_tree(db, user: user, root_position_id: q['root_position_id'], fiscal_year: fy, period_filter: pf))
+      end
+
+      if path == '/api/kpi/scorecard' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        pf = q['period_filter'] || 'YTD'
+        next json_res(res, 200, Kpi.scorecard(
+          db, user: user, fiscal_year: fy, period_filter: pf,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district']
+        ))
+      end
+
+      if path == '/api/kpi/targets' && method == 'GET'
+        items = Kpi.list_targets(
+          db, user: user,
+          fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          position_id: q['position_id'], dept_id: q['dept_id'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          period_filter: (q['period_filter'] || 'YTD'), q: q['q']
+        )
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      if path == '/api/kpi/targets' && method == 'POST'
+        next unless require_perm(user, :manage_kpi, res)
+        next json_res(res, 201, { 'item' => Kpi.create_target(db, read_json(req), actor: user) })
+      end
+
+      if path == '/api/kpi/import/targets/preview' && method == 'POST'
+        next unless require_perm(user, :manage_kpi, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Kpi.preview_target_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/kpi/import/targets/commit' && method == 'POST'
+        next unless require_perm(user, :manage_kpi, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Kpi.commit_target_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if path == '/api/kpi/import/actuals/preview' && method == 'POST'
+        next unless require_perm(user, :input_kpi_actual, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Kpi.preview_actual_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/kpi/import/actuals/commit' && method == 'POST'
+        next unless require_perm(user, :input_kpi_actual, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Kpi.commit_actual_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/kpi/targets/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_kpi, res)
+        d = read_json(req)
+        next json_res(res, 200, Kpi.submit_target_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if (m = path.match(%r{\A/api/kpi/targets/(\d+)\z}))
+        kid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_kpi, res)
+          next json_res(res, 200, { 'item' => Kpi.update_target(db, kid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_kpi, res)
+          next json_res(res, 200, Kpi.delete_target(db, kid, actor: user))
+        end
+      end
+
+      if path == '/api/kpi/actuals' && method == 'POST'
+        next unless require_perm(user, :input_kpi_actual, res)
+        next json_res(res, 200, { 'item' => Kpi.upsert_actual(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/kpi/actuals/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :input_kpi_actual, res)
+        d = read_json(req)
+        next json_res(res, 200, Kpi.submit_actual_approval(db, m[1].to_i, actor: user, comment: d['comment']))
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })

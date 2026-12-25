@@ -36,7 +36,9 @@ module Auth
     manage_manpower: %w[super_admin hr_admin],
     view_sensitive_hr: %w[super_admin hr_admin],
     view_audit: %w[super_admin hr_admin division_head],
-    manage_charter: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head]
+    manage_charter: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head],
+    manage_kpi: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head],
+    input_kpi_actual: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head officer specialist]
   }.freeze
 
   def self.hash_password(password, salt)

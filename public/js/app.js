@@ -134,6 +134,7 @@ window.App = {
       employees: ['Aktual Man Power', 'Direktori lengkap karyawan divisi Planning + Import Excel/CSV'],
       charter: ['Role Charter & Job Description', 'Integrasi JD cascading dari Division Head sampai bawah'],
       approval: ['Approval Inbox & Tracking', 'Persetujuan dokumen berjenjang (bawah → atas)'],
+      kpi: ['KPI Management & Cascading', 'Target KPI tahunan, cascading, tracking realisasi & scorecard'],
       master: ['Master Data', 'Lokasi 4-level, Grade Band 1–20, dan Matriks Limit Approval'],
       admin: ['User & Audit Log', 'Manajemen pengguna, RBAC/scope lokasi, dan jejak audit']
     }[view] || ['Dashboard', ''];
@@ -152,6 +153,7 @@ window.App = {
       else if (view === 'employees') await ManpowerView.renderEmployees(container);
       else if (view === 'charter') await CharterView.render(container);
       else if (view === 'approval') await ApprovalView.render(container);
+      else if (view === 'kpi') await KpiView.render(container);
       else if (view === 'master') await MasterView.render(container);
       else if (view === 'admin') await AdminView.render(container);
       else await DashboardView.render(container);

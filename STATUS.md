@@ -1,23 +1,22 @@
 # Project Checkpoint
-**Updated:** 2026-12-25 09:09 WIB
+**Updated:** 2026-12-25 14:32 WIB
 
 ## Selesai (Sesi Terakhir)
-- **Clone & Server Lokal**: Repo `mrozi96/NewOrg-Planning` di-clone ke `/Users/azkaali/.gemini/antigravity/scratch/NewOrg-Planning` dan berjalan di `http://127.0.0.1:8090` (`./start.sh`).
-- **Master Lokasi Sinkron IOP**: Diekspor langsung dari `IOP-transform/data/plantation.db` ke `db/iop_master_locations.json` (9 Region, 7 Mitra, 79 Master PT, 118 Distrik + `HQ-JKT` + 8 Regional Office = 141 lokasi) dan ditambahkan filter berjenjang + pencarian di `public/js/master.js`.
-- **Struktur OP HQ & 8 OP Region**: Ditambahkan 2 Sub-Department HQ (`Land Management HQ`: Head + Specialist; `Operational Planning HQ`: Head + Senior Specialist + Specialist) dan 8 Sub-Department OP Region (`Riau/Perawang`, `Jambi/Tebing Tinggi`, `Muba/Jambi`, `Palembang/Palembang`, `Babel/Pangkalpinang`, `Kalbar/Pontianak`, `Kaltim/Samarinda`, `Kalteng/Sampit`).
-- **Struktur Tactical, License & 117 Planning Distrik**: Di bawah tiap OP Region dibuat `Tactical Planning` (Head & Officer), `License` (Head & Officer), dan `Planning Distrik` untuk seluruh 117 distrik IOP (masing-masing `Planning Distrik Head` → `Operational Planning`, `GIS Technician`, `Forest Surveyor`).
-- **OChart & Daftar Posisi**: `public/js/org.js` default collapse di level Region/Section + tombol `Ringkas Region` & pencarian cepat di Daftar Posisi; `ruby -c` dan re-seed DB lulus.
+- **Fase 3 — M5 KPI Management & Cascading** (`db/schema.sql`, `backend/kpi.rb`, `public/js/kpi.js`):
+  - Tabel `kpi_targets` & `kpi_actuals` dengan skor **cap max 120%**, threshold warna **Hijau >= 99.9%**, **Kuning 80–99.8%**, **Merah < 80%**, polaritas `HIGHER_BETTER`/`LOWER_BETTER`, frekuensi `MONTHLY`/`QUARTERLY`/`SEMESTER`/`ANNUAL`, dan agregasi `SUM`/`AVG`/`LAST`.
+  - **4 Tab UI**: `Cascading Tree` (Division Head → 5 Dept → Region → Distrik), `Target KPI`, `Tracking Realisasi` (M01–M12, Q1–Q4, S1–S2, YTD, FY + filter lokasi 4-level), dan `Scorecard & Laporan` + Export CSV.
+  - **Approval Integration**: `Workflow.sync_entity_status` di `backend/workflow.rb` diperluas untuk `kpi_target` (`KPI_TARGET`) dan `kpi_actual` (`KPI_ACTUAL`).
+  - **Bulk Excel/CSV Import**: preview validasi & commit untuk Target KPI maupun Realisasi KPI + download template CSV (`/api/kpi/template-{targets,actuals}.csv`).
+- **Verifikasi**: `ruby -c` (12 file), `node --check` (11 file), dan 8 smoke test end-to-end Fase 3 lulus (scoring cap 120%, threshold 99.9/99.8/79.9, workflow approval target & actual, import preview/commit, export CSV).
 
 ## File Terkait
-- `db/iop_master_locations.json` — master lokasi IOP (Region, Mitra, Company, District, HQ, Regional Office)
-- `backend/seed.rb` — batch seeding lokasi IOP, struktur OP HQ, 8 OP Region, Tactical/License, dan 117 Planning Distrik
-- `backend/master_data.rb`, `backend/server.rb` — filter opsi lokasi bersih (`-` diabaikan) & template CSV pakai kode IOP
-- `public/js/master.js`, `public/js/org.js` — filter & pencarian Master Lokasi serta default collapse OChart + pencarian Posisi
+- `db/schema.sql` — tabel `kpi_targets` & `kpi_actuals` + indeks
+- `backend/{kpi,workflow,auth,seed,server}.rb` — modul KPI, sync workflow, permission `manage_kpi`/`input_kpi_actual`, 16 seed KPI cascading, routes `/api/kpi/*`
+- `public/js/{kpi,app}.js`, `public/{index.html,styles.css}` — UI KPI Cascading, Tracking, Scorecard, & Import Modal
 
 ## Kendala / Catatan Teknis (Jika Ada)
-- `data/*.db*` diabaikan git; DB & seed otomatis dibuat saat `./start.sh` (hapus `data/neworg_planning.db*` jika ingin re-seed ulang).
-- Lokasi Regional Office **Babel** sementara diset `Pangkalpinang` (dapat diubah jika menggunakan kota/site lain).
+- Di Mac lokal setelah `git pull`, jalankan `./start.sh` (tabel baru otomatis dibuat; hapus `data/neworg_planning.db*` bila ingin memuat seed KPI bawaan + 141 lokasi IOP).
 - Akun demo: `admin/admin123`, `hradmin/hradmin123`, `divhead/divhead123`, `ophead/ophead123`, `bmhsec/bmhsec123`, `viewer/viewer123`.
 
 ## Langkah Berikutnya
-1. Lanjutkan melengkapi struktur detail 4 Department lainnya (FMIS, Strategic Planning, Forest Resources, Peat Land Mgmt) bila diperlukan, atau mulai **Fase 3 — M5 KPI Management & Cascading** (`kpi_targets`, `kpi_actuals`, cascading antar posisi, tracking periode, dan approval via `Workflow.submit_request`).
+1. Mulai **Fase 4**: bangun **M6 Anggaran (Budget Capex & Opex)** dan **M7 Pengadaan (PR/PO & Pengajuan Khusus)** terintegrasi dengan Master `approval_limits` dan M9 Approval Workflow Engine.

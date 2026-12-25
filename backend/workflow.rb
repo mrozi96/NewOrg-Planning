@@ -280,13 +280,18 @@ module Workflow
 
   def self.sync_entity_status(db, entity_type, entity_id, new_status, request_id, actor_name)
     now_s = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
-    if entity_type == 'role_charter'
-      updates = { status: new_status, approval_request_id: request_id, updated_at: now_s }
-      if new_status == 'APPROVED'
-        updates[:approved_by] = actor_name
-        updates[:approved_at] = now_s
-      end
+    updates = { status: new_status, approval_request_id: request_id, updated_at: now_s }
+    if new_status == 'APPROVED'
+      updates[:approved_by] = actor_name
+      updates[:approved_at] = now_s
+    end
+    case entity_type
+    when 'role_charter'
       db.update('role_charters', entity_id, updates)
+    when 'kpi_target'
+      db.update('kpi_targets', entity_id, updates)
+    when 'kpi_actual'
+      db.update('kpi_actuals', entity_id, updates)
     end
   end
 

@@ -699,3 +699,23 @@ tr:hover td { background: #f8fbf9; }
   padding: 5px 8px;
   border-radius: 4px;
 }
+
+/* Fase 3: KPI Tree Rows */
+.kpi-tree-list {
+  margin: 8px 0 0 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kpi-tree-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+}

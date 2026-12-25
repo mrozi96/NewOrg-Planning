@@ -327,3 +327,67 @@ CREATE INDEX IF NOT EXISTS idx_ap_actions_req ON approval_actions(request_id, id
 CREATE INDEX IF NOT EXISTS idx_rc_pos ON role_charters(position_id, fiscal_year, version);
 CREATE INDEX IF NOT EXISTS idx_jd_acc_rc ON jd_accountabilities(role_charter_id);
 CREATE INDEX IF NOT EXISTS idx_jd_acc_parent ON jd_accountabilities(parent_accountability_id);
+
+-- ============================================================================
+-- FASE 3: M5 KPI MANAGEMENT & CASCADING
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS kpi_targets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  org_unit_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  parent_kpi_id INTEGER REFERENCES kpi_targets(id) ON DELETE SET NULL,
+  perspective TEXT NOT NULL DEFAULT 'INTERNAL_PROCESS', -- FINANCIAL, STAKEHOLDER, INTERNAL_PROCESS, LEARNING_GROWTH, PLANNING_OPS, FMIS_GIS, WOOD_SUPPLY, FOREST_RESOURCES, PEAT_COMPLIANCE
+  unit TEXT NOT NULL DEFAULT '%',
+  polarity TEXT NOT NULL DEFAULT 'HIGHER_BETTER' CHECK (polarity IN ('HIGHER_BETTER', 'LOWER_BETTER')),
+  frequency TEXT NOT NULL DEFAULT 'MONTHLY' CHECK (frequency IN ('MONTHLY', 'QUARTERLY', 'SEMESTER', 'ANNUAL')),
+  aggregation TEXT NOT NULL DEFAULT 'AVG' CHECK (aggregation IN ('SUM', 'AVG', 'LAST')),
+  weight_pct REAL NOT NULL DEFAULT 0 CHECK (weight_pct >= 0 AND weight_pct <= 100),
+  target_annual REAL NOT NULL DEFAULT 0,
+  period_targets_json TEXT NOT NULL DEFAULT '{}', -- JSON map e.g. {"M01": 95, "M02": 95, ...} or {"Q1": 95, ...}
+  score_cap REAL NOT NULL DEFAULT 120.0,
+  threshold_green REAL NOT NULL DEFAULT 99.9,
+  threshold_yellow REAL NOT NULL DEFAULT 80.0,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  updated_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (fiscal_year, code)
+);
+
+CREATE TABLE IF NOT EXISTS kpi_actuals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kpi_target_id INTEGER NOT NULL REFERENCES kpi_targets(id) ON DELETE CASCADE,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  period_key TEXT NOT NULL,         -- M01..M12, Q1..Q4, S1..S2, FY
+  period_no INTEGER NOT NULL,       -- 1..12, 1..4, 1..2, 1
+  target_value REAL NOT NULL DEFAULT 0,
+  actual_value REAL,
+  achievement_pct REAL,
+  weighted_score REAL,
+  rag_status TEXT,                  -- GREEN, YELLOW, RED
+  notes TEXT,
+  evidence_url TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  submitted_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (kpi_target_id, fiscal_year, period_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_kpi_pos_fy ON kpi_targets(position_id, fiscal_year);
+CREATE INDEX IF NOT EXISTS idx_kpi_parent ON kpi_targets(parent_kpi_id);
+CREATE INDEX IF NOT EXISTS idx_kpi_loc ON kpi_targets(location_id);
+CREATE INDEX IF NOT EXISTS idx_kpi_act_target ON kpi_actuals(kpi_target_id, period_no);
+CREATE INDEX IF NOT EXISTS idx_kpi_act_fy_per ON kpi_actuals(fiscal_year, period_key);
