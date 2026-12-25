@@ -6,8 +6,37 @@ window.ManpowerView = {
   positions: [],
   locations: [],
 
+  manningTab: 'gap',
+
   async renderManning(container) {
     container.innerHTML = `
+      <div class="tabs">
+        <button class="tab-btn ${this.manningTab === 'gap' ? 'active' : ''}" data-mtab="gap">Gap Manning</button>
+        <button class="tab-btn ${this.manningTab === 'drivers' ? 'active' : ''}" data-mtab="drivers">Driver Beban Kerja</button>
+        <button class="tab-btn ${this.manningTab === 'norms' ? 'active' : ''}" data-mtab="norms">Master Norma &amp; WLA</button>
+        <button class="tab-btn ${this.manningTab === 'sim' ? 'active' : ''}" data-mtab="sim">Simulasi &amp; Apply</button>
+      </div>
+      <div id="man-tab-content"></div>
+    `;
+    container.querySelectorAll('[data-mtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.manningTab = btn.dataset.mtab;
+        this.renderManning(container);
+      });
+    });
+
+    const content = document.getElementById('man-tab-content');
+    if (this.manningTab === 'drivers') {
+      return window.ManningCalcView.renderDrivers(content);
+    }
+    if (this.manningTab === 'norms') {
+      return window.ManningCalcView.renderNorms(content);
+    }
+    if (this.manningTab === 'sim') {
+      return window.ManningCalcView.renderSimulation(content);
+    }
+
+    content.innerHTML = `
       <div id="man-loc-filter" class="filter-bar"></div>
       <div id="man-body"><div class="card muted">Memuat data manning...</div></div>
     `;

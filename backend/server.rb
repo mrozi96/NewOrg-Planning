@@ -22,6 +22,7 @@ require 'importer'
 require 'workflow'
 require 'role_charter'
 require 'kpi'
+require 'manning_calc'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -332,6 +333,128 @@ handler = proc do |req, res|
       if path == '/api/manning/standards' && method == 'POST'
         next unless require_perm(user, :manage_manpower, res)
         next json_res(res, 200, { 'item' => Manpower.upsert_manning_standard(db, read_json(req), actor: user) })
+      end
+
+      # --- M3+: Standard Manning Calculator ---
+      if path == '/api/manning-calc/drivers/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_driver_manning_neworg.csv"'
+        res.body = "location_code,gross_ha,effective_ha,compartment_count,annual_planting_ha,annual_harvest_ha,peat_ha,tma_points,psp_plots,roster_system,microplanning_mode,mandah_camp_count,mandah_distance_km,mandah_surveyor_per_camp,notes\n" \
+                   "PLG-SIMPANG_TIGA,31360,24500,645,4655,4165,13475,42,54,22-8,FULL,2,40,1.0,Distrik kelas A dengan 2 camp mandah\n" \
+                   "RIAU-DURI_II,23296,18200,479,3458,3094,10010,31,40,11-4,GUIDE_PANCANG,1,30,1.0,Contoh mode Guide Pancang\n"
+        next
+      end
+
+      if path == '/api/manning-calc/drivers' && method == 'GET'
+        items = ManningCalc.list_drivers(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'], q: q['q']
+        )
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      if path == '/api/manning-calc/drivers' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, { 'item' => ManningCalc.upsert_driver(db, read_json(req), actor: user) })
+      end
+
+      if path == '/api/manning-calc/drivers/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, ManningCalc.preview_driver_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/manning-calc/drivers/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, ManningCalc.commit_driver_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if path == '/api/manning-calc/mandah-sites' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, { 'item' => ManningCalc.save_mandah_site(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/mandah-sites/(\d+)\z})) && method == 'DELETE'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, ManningCalc.delete_mandah_site(db, m[1].to_i, actor: user))
+      end
+
+      if path == '/api/manning-calc/norms' && method == 'GET'
+        next json_res(res, 200, {
+          'items' => ManningCalc.list_norms(db),
+          'roster_factors' => ManningCalc::ROSTER_FACTORS,
+          'driver_keys' => ManningCalc::DRIVER_KEYS
+        })
+      end
+
+      if path == '/api/manning-calc/norms' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 201, { 'item' => ManningCalc.save_norm(db, nil, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/norms/(\d+)/wla-tasks\z})) && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, { 'item' => ManningCalc.save_wla_task(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/wla-tasks/(\d+)\z})) && method == 'DELETE'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, ManningCalc.delete_wla_task(db, m[1].to_i, actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/norms/(\d+)\z}))
+        nid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_manpower, res)
+          next json_res(res, 200, { 'item' => ManningCalc.save_norm(db, nid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_manpower, res)
+          next json_res(res, 200, ManningCalc.delete_norm(db, nid, actor: user))
+        end
+      end
+
+      if path == '/api/manning-calc/preview' && method == 'GET'
+        next json_res(res, 200, ManningCalc.compute_preview(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          dept_id: q['dept_id']
+        ))
+      end
+
+      if path == '/api/manning-calc/simulations' && method == 'GET'
+        next json_res(res, 200, { 'items' => ManningCalc.list_simulations(db, fiscal_year: q['fiscal_year']) })
+      end
+
+      if path == '/api/manning-calc/simulations' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 201, { 'item' => ManningCalc.create_simulation(db, read_json(req), user: user) })
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/simulations/(\d+)/export\.csv\z})) && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = "attachment; filename=\"manning_simulation_#{m[1]}.csv\""
+        res.body = ManningCalc.export_simulation_csv(db, m[1].to_i)
+        next
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/simulations/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        d = read_json(req)
+        next json_res(res, 200, ManningCalc.submit_simulation(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/simulations/(\d+)/apply\z})) && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        next json_res(res, 200, { 'item' => ManningCalc.apply_simulation(db, m[1].to_i, actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/manning-calc/simulations/(\d+)\z})) && method == 'GET'
+        next json_res(res, 200, { 'item' => ManningCalc.get_simulation(db, m[1].to_i) })
       end
 
       # --- M3: Employees ---

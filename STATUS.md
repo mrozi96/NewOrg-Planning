@@ -1,22 +1,26 @@
 # Project Checkpoint
-**Updated:** 2026-12-25 14:32 WIB
+**Updated**: 2026-12-25 16:26 WIB
 
-## Selesai (Sesi Terakhir)
-- **Fase 3 — M5 KPI Management & Cascading** (`db/schema.sql`, `backend/kpi.rb`, `public/js/kpi.js`):
-  - Tabel `kpi_targets` & `kpi_actuals` dengan skor **cap max 120%**, threshold warna **Hijau >= 99.9%**, **Kuning 80–99.8%**, **Merah < 80%**, polaritas `HIGHER_BETTER`/`LOWER_BETTER`, frekuensi `MONTHLY`/`QUARTERLY`/`SEMESTER`/`ANNUAL`, dan agregasi `SUM`/`AVG`/`LAST`.
-  - **4 Tab UI**: `Cascading Tree` (Division Head → 5 Dept → Region → Distrik), `Target KPI`, `Tracking Realisasi` (M01–M12, Q1–Q4, S1–S2, YTD, FY + filter lokasi 4-level), dan `Scorecard & Laporan` + Export CSV.
-  - **Approval Integration**: `Workflow.sync_entity_status` di `backend/workflow.rb` diperluas untuk `kpi_target` (`KPI_TARGET`) dan `kpi_actual` (`KPI_ACTUAL`).
-  - **Bulk Excel/CSV Import**: preview validasi & commit untuk Target KPI maupun Realisasi KPI + download template CSV (`/api/kpi/template-{targets,actuals}.csv`).
-- **Verifikasi**: `ruby -c` (12 file), `node --check` (11 file), dan 8 smoke test end-to-end Fase 3 lulus (scoring cap 120%, threshold 99.9/99.8/79.9, workflow approval target & actual, import preview/commit, export CSV).
+## Selesai
+- **Fase 0+1**: Auth/RBAC, 141 lokasi IOP (4-level), grade bands, approval limits, M1 Profile, M2 OChart/5 Dept + 117 Planning Distrik, M3 Standard Manning vs Aktual & Direktori Karyawan (+ import CSV/XLSX).
+- **Fase 2**: M9 Approval Workflow Engine (berjenjang via `positions.reports_to_position_id`) & M4 Role Charter / JD Cascading.
+- **Fase 3**: M5 KPI Management, Cascading Tree, Tracking Realisasi (cap 120%, Hijau >=99.9 / Kuning 80-99.8 / Merah <80), Scorecard, Export & Import CSV/XLSX.
+- **Manning Calculator (M3+)**:
+  - Driver beban kerja distrik (Ha gross/efektif, petak, tanam/panen, gambut, TMA, PSP, kelas A/B/C) + Import CSV/XLSX.
+  - Sistem day-off roster (`22-8`, `11-4`, `5-2`), sistem kerja mandah (camp terpisah surveyor), sistem mikroplanning (`FULL` vs `GUIDE_PANCANG`).
+  - Master Norma (`FIXED`, `RATIO`, `WLA`, `TIERED`) + WLA tasks + pembulatan threshold >= 0.3 (opsi `CEIL`/`ROUND`).
+  - Simulasi live & snapshot -> Approval `MANNING_PLAN` -> Apply otomatis ke `manning_standards` + Export CSV.
+  - Seluruh syntax check & E2E smoke test lulus.
 
 ## File Terkait
-- `db/schema.sql` — tabel `kpi_targets` & `kpi_actuals` + indeks
-- `backend/{kpi,workflow,auth,seed,server}.rb` — modul KPI, sync workflow, permission `manage_kpi`/`input_kpi_actual`, 16 seed KPI cascading, routes `/api/kpi/*`
-- `public/js/{kpi,app}.js`, `public/{index.html,styles.css}` — UI KPI Cascading, Tracking, Scorecard, & Import Modal
+- `db/schema.sql`: tambah 6 tabel calculator (`location_drivers`, `location_mandah_sites`, `manning_norms`, `manning_wla_tasks`, `manning_simulations`, `manning_sim_lines`).
+- `backend/manning_calc.rb`: engine kalkulasi, import driver, CRUD norma/WLA/mandah, simulasi, approval, apply, export CSV.
+- `backend/workflow.rb`, `backend/seed.rb`, `backend/server.rb`: integrasi `MANNING_PLAN`, seed 118 driver distrik & 9 norma default, route `/api/manning-calc/*`.
+- `public/js/manning_calc.js`, `public/js/manpower.js`, `public/index.html`: 4 tab pada halaman Manning (`Gap Manning`, `Driver Beban Kerja`, `Master Norma & WLA`, `Simulasi & Apply`).
 
-## Kendala / Catatan Teknis (Jika Ada)
-- Di Mac lokal setelah `git pull`, jalankan `./start.sh` (tabel baru otomatis dibuat; hapus `data/neworg_planning.db*` bila ingin memuat seed KPI bawaan + 141 lokasi IOP).
-- Akun demo: `admin/admin123`, `hradmin/hradmin123`, `divhead/divhead123`, `ophead/ophead123`, `bmhsec/bmhsec123`, `viewer/viewer123`.
+## Kendala
+- Tidak ada kendala aktif. (Seeding awal 141 lokasi + 529 posisi memakan waktu ~20-35 detik pada DB baru.)
 
 ## Langkah Berikutnya
-1. Mulai **Fase 4**: bangun **M6 Anggaran (Budget Capex & Opex)** dan **M7 Pengadaan (PR/PO & Pengajuan Khusus)** terintegrasi dengan Master `approval_limits` dan M9 Approval Workflow Engine.
+- **Fase 4**: M6 Budget Capex/Opex + M7 PR/PO & Pengajuan Khusus (integrasi `approval_limits` & Workflow).
+- **Fase 5**: M8 Monitoring Aset Planning + Dashboard Eksekutif lengkap.

@@ -391,3 +391,144 @@ CREATE INDEX IF NOT EXISTS idx_kpi_parent ON kpi_targets(parent_kpi_id);
 CREATE INDEX IF NOT EXISTS idx_kpi_loc ON kpi_targets(location_id);
 CREATE INDEX IF NOT EXISTS idx_kpi_act_target ON kpi_actuals(kpi_target_id, period_no);
 CREATE INDEX IF NOT EXISTS idx_kpi_act_fy_per ON kpi_actuals(fiscal_year, period_key);
+
+-- =============================================================================
+-- M3+: Standard Manning Calculator (Drivers, Norms, WLA, Roster, Mandah, Microplanning)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS location_drivers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  gross_ha REAL NOT NULL DEFAULT 0,
+  effective_ha REAL NOT NULL DEFAULT 0,
+  compartment_count INTEGER NOT NULL DEFAULT 0,
+  annual_planting_ha REAL NOT NULL DEFAULT 0,
+  annual_harvest_ha REAL NOT NULL DEFAULT 0,
+  peat_ha REAL NOT NULL DEFAULT 0,
+  tma_points INTEGER NOT NULL DEFAULT 0,
+  psp_plots INTEGER NOT NULL DEFAULT 0,
+  district_class TEXT NOT NULL DEFAULT 'C' CHECK (district_class IN ('A', 'B', 'C')),
+  roster_system TEXT NOT NULL DEFAULT '22-8' CHECK (roster_system IN ('22-8', '11-4', '5-2')),
+  microplanning_mode TEXT NOT NULL DEFAULT 'FULL' CHECK (microplanning_mode IN ('FULL', 'GUIDE_PANCANG')),
+  mandah_camp_count INTEGER NOT NULL DEFAULT 0,
+  mandah_distance_km REAL NOT NULL DEFAULT 0,
+  mandah_surveyor_per_camp REAL NOT NULL DEFAULT 1.0,
+  notes TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (location_id, fiscal_year)
+);
+
+CREATE TABLE IF NOT EXISTS location_mandah_sites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  site_name TEXT NOT NULL,
+  distance_km REAL NOT NULL DEFAULT 0,
+  surveyor_hc REAL NOT NULL DEFAULT 1.0,
+  notes TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS manning_norms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  match_type TEXT NOT NULL DEFAULT 'CODE_GLOB' CHECK (match_type IN ('CODE_GLOB', 'TITLE_CONTAINS', 'LEVEL')),
+  match_value TEXT NOT NULL,
+  priority INTEGER NOT NULL DEFAULT 50,
+  method TEXT NOT NULL DEFAULT 'RATIO' CHECK (method IN ('FIXED', 'RATIO', 'WLA', 'TIERED')),
+  fixed_hc REAL NOT NULL DEFAULT 1,
+  driver_key TEXT,                  -- effective_ha, gross_ha, compartment_count, annual_planting_ha, annual_harvest_ha, annual_ops_ha, peat_ha, tma_points, psp_plots, district_count
+  norm_value REAL NOT NULL DEFAULT 1,
+  tier_json TEXT DEFAULT '{}',      -- {"A":3,"B":2,"C":1}
+  effective_hours_yr REAL NOT NULL DEFAULT 1680,
+  allowance_pct REAL NOT NULL DEFAULT 15,
+  apply_roster INTEGER NOT NULL DEFAULT 0,
+  roster_override TEXT CHECK (roster_override IS NULL OR roster_override IN ('22-8', '11-4', '5-2')),
+  apply_mandah INTEGER NOT NULL DEFAULT 0,
+  mandah_travel_allowance_pct REAL NOT NULL DEFAULT 0,
+  apply_microplanning INTEGER NOT NULL DEFAULT 0,
+  micro_full_factor REAL NOT NULL DEFAULT 1.0,
+  micro_guide_factor REAL NOT NULL DEFAULT 0.5,
+  round_rule TEXT NOT NULL DEFAULT 'THRESHOLD' CHECK (round_rule IN ('THRESHOLD', 'CEIL', 'ROUND')),
+  round_threshold REAL NOT NULL DEFAULT 0.3,
+  min_hc INTEGER NOT NULL DEFAULT 1,
+  max_hc INTEGER,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS manning_wla_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  norm_id INTEGER NOT NULL REFERENCES manning_norms(id) ON DELETE CASCADE,
+  task_name TEXT NOT NULL,
+  frequency TEXT NOT NULL DEFAULT 'ANNUAL' CHECK (frequency IN ('DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY', 'ANNUAL', 'PER_DRIVER')),
+  driver_key TEXT,                  -- used when frequency = PER_DRIVER
+  volume REAL NOT NULL DEFAULT 1,   -- multiplier or fixed annual volume
+  hours_per_unit REAL NOT NULL DEFAULT 1,
+  microplanning_scope TEXT NOT NULL DEFAULT 'ALL' CHECK (microplanning_scope IN ('ALL', 'FULL_ONLY', 'GUIDE_ONLY')),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  notes TEXT
+);
+
+CREATE TABLE IF NOT EXISTS manning_simulations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  filter_json TEXT DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED', 'APPLIED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  total_positions INTEGER NOT NULL DEFAULT 0,
+  total_current_std INTEGER NOT NULL DEFAULT 0,
+  total_recommended_hc INTEGER NOT NULL DEFAULT 0,
+  total_actual_hc INTEGER NOT NULL DEFAULT 0,
+  total_delta_std INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  created_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  applied_by TEXT,
+  applied_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS manning_sim_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  simulation_id INTEGER NOT NULL REFERENCES manning_simulations(id) ON DELETE CASCADE,
+  position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  norm_id INTEGER REFERENCES manning_norms(id) ON DELETE SET NULL,
+  norm_code TEXT,
+  method TEXT NOT NULL,
+  driver_key TEXT,
+  driver_value REAL NOT NULL DEFAULT 0,
+  district_class TEXT,
+  roster_system TEXT,
+  microplanning_mode TEXT,
+  base_fte REAL NOT NULL DEFAULT 0,
+  micro_factor REAL NOT NULL DEFAULT 1.0,
+  roster_factor REAL NOT NULL DEFAULT 1.0,
+  mandah_add REAL NOT NULL DEFAULT 0,
+  fte_final REAL NOT NULL DEFAULT 0,
+  recommended_hc INTEGER NOT NULL DEFAULT 0,
+  current_std_hc INTEGER NOT NULL DEFAULT 0,
+  actual_hc INTEGER NOT NULL DEFAULT 0,
+  delta_std INTEGER NOT NULL DEFAULT 0,
+  gap_vs_actual INTEGER NOT NULL DEFAULT 0,
+  calc_detail TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_loc_drivers_fy ON location_drivers(fiscal_year, location_id);
+CREATE INDEX IF NOT EXISTS idx_mandah_sites_loc ON location_mandah_sites(location_id, fiscal_year);
+CREATE INDEX IF NOT EXISTS idx_wla_tasks_norm ON manning_wla_tasks(norm_id);
+CREATE INDEX IF NOT EXISTS idx_sim_lines_sim ON manning_sim_lines(simulation_id);
+

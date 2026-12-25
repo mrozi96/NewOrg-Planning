@@ -292,6 +292,8 @@ module Workflow
       db.update('kpi_targets', entity_id, updates)
     when 'kpi_actual'
       db.update('kpi_actuals', entity_id, updates)
+    when 'manning_simulation'
+      db.update('manning_simulations', entity_id, updates)
     end
   end
 

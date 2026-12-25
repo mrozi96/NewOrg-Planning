@@ -17,6 +17,7 @@ module Seed
     seed_sample_employees(db)
     seed_role_charters(db)
     seed_kpis(db)
+    seed_manning_calculator(db)
   end
 
   IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
@@ -70,26 +71,39 @@ module Seed
   end
 
   def self.seed_approval_limits(db)
-    return if db.query_one('SELECT COUNT(*) AS c FROM approval_limits')['c'].to_i > 0
-    limits = [
-      ['PR_BUDGETED', 'PR Sesuai Budget', 1, 0, 50_000_000, 'SECTION_HEAD', 'procurement', 0, 24, 'Pembelian rutin sesuai budget line'],
-      ['PR_BUDGETED', 'PR Sesuai Budget', 2, 50_000_001, 500_000_000, 'DEPT_HEAD', 'finance', 0, 48, 'Verifikasi ketersediaan budget oleh Finance'],
-      ['PR_BUDGETED', 'PR Sesuai Budget', 3, 500_000_001, nil, 'DIVISION_HEAD', 'finance', 0, 72, 'Wajib persetujuan Division Head'],
-      ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 1, 0, 100_000_000, 'DEPT_HEAD', 'finance', 1, 48, 'Wajib justifikasi tertulis'],
-      ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 2, 100_000_001, nil, 'DIVISION_HEAD', 'finance', 1, 72, 'Non-budget / melebihi plafon budget'],
-      ['BUDGET_OPEX', 'Penyusunan Budget Opex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Approval berjenjang dari Section -> Dept -> Div Head'],
-      ['BUDGET_CAPEX', 'Penyusunan Budget Capex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Memerlukan kajian ROI/manfaat aset'],
-      ['JD', 'Role Charter & Job Description', 1, 0, nil, 'DEPT_HEAD', 'hr_admin', 0, 72, 'Final review oleh HR / Planning Admin'],
-      ['KPI_TARGET', 'Target KPI Tahunan', 1, 0, nil, 'DEPT_HEAD', nil, 0, 72, 'Cascading dari Division Head ke Department'],
-      ['KPI_ACTUAL', 'Realisasi KPI Periodik', 1, 0, nil, 'SECTION_HEAD', nil, 0, 48, 'Approval atasan langsung'],
-      ['ASSET_TRANSFER', 'Mutasi / Penghapusan Aset', 1, 0, nil, 'DEPT_HEAD', 'finance', 0, 48, 'Audit kondisi aset sebelum mutasi']
-    ]
-    limits.each do |doc_type, label, tier, min_a, max_a, req_lvl, sec_role, spec, sla, notes|
+    if db.query_one('SELECT COUNT(*) AS c FROM approval_limits')['c'].to_i == 0
+      limits = [
+        ['PR_BUDGETED', 'PR Sesuai Budget', 1, 0, 50_000_000, 'SECTION_HEAD', 'procurement', 0, 24, 'Pembelian rutin sesuai budget line'],
+        ['PR_BUDGETED', 'PR Sesuai Budget', 2, 50_000_001, 500_000_000, 'DEPT_HEAD', 'finance', 0, 48, 'Verifikasi ketersediaan budget oleh Finance'],
+        ['PR_BUDGETED', 'PR Sesuai Budget', 3, 500_000_001, nil, 'DIVISION_HEAD', 'finance', 0, 72, 'Wajib persetujuan Division Head'],
+        ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 1, 0, 100_000_000, 'DEPT_HEAD', 'finance', 1, 48, 'Wajib justifikasi tertulis'],
+        ['PR_SPECIAL', 'Pengajuan Khusus (Non-Budget)', 2, 100_000_001, nil, 'DIVISION_HEAD', 'finance', 1, 72, 'Non-budget / melebihi plafon budget'],
+        ['BUDGET_OPEX', 'Penyusunan Budget Opex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Approval berjenjang dari Section -> Dept -> Div Head'],
+        ['BUDGET_CAPEX', 'Penyusunan Budget Capex', 1, 0, nil, 'DIVISION_HEAD', 'finance', 0, 96, 'Memerlukan kajian ROI/manfaat aset'],
+        ['JD', 'Role Charter & Job Description', 1, 0, nil, 'DEPT_HEAD', 'hr_admin', 0, 72, 'Final review oleh HR / Planning Admin'],
+        ['KPI_TARGET', 'Target KPI Tahunan', 1, 0, nil, 'DEPT_HEAD', nil, 0, 72, 'Cascading dari Division Head ke Department'],
+        ['KPI_ACTUAL', 'Realisasi KPI Periodik', 1, 0, nil, 'SECTION_HEAD', nil, 0, 48, 'Approval atasan langsung'],
+        ['ASSET_TRANSFER', 'Mutasi / Penghapusan Aset', 1, 0, nil, 'DEPT_HEAD', 'finance', 0, 48, 'Audit kondisi aset sebelum mutasi']
+      ]
+      limits.each do |doc_type, label, tier, min_a, max_a, req_lvl, sec_role, spec, sla, notes|
+        db.insert('approval_limits', {
+          doc_type: doc_type, doc_label: label, tier_order: tier,
+          min_amount: min_a, max_amount: max_a, required_level: req_lvl,
+          secondary_role: sec_role, requires_special_justification: spec,
+          sla_hours: sla, is_active: 1, notes: notes, updated_by: 'system'
+        })
+      end
+    end
+
+    # Ensure MANNING_PLAN limit exists (even on already-seeded DBs)
+    if db.query_one("SELECT COUNT(*) AS c FROM approval_limits WHERE doc_type = 'MANNING_PLAN'")['c'].to_i == 0
       db.insert('approval_limits', {
-        doc_type: doc_type, doc_label: label, tier_order: tier,
-        min_amount: min_a, max_amount: max_a, required_level: req_lvl,
-        secondary_role: sec_role, requires_special_justification: spec,
-        sla_hours: sla, is_active: 1, notes: notes, updated_by: 'system'
+        doc_type: 'MANNING_PLAN', doc_label: 'Penetapan Standard Manning', tier_order: 1,
+        min_amount: 0, max_amount: nil, required_level: 'DIVISION_HEAD',
+        secondary_role: 'hr_admin', requires_special_justification: 0,
+        sla_hours: 72, is_active: 1,
+        notes: 'Persetujuan hasil kalkulasi Standard Manning sebelum diterapkan ke master manning_standards',
+        updated_by: 'system'
       })
     end
   end
@@ -658,5 +672,160 @@ module Seed
     k_bmh_2 = add_kpi.call('KPI-BMH-02', 'Waktu Penyelesaian Closing Bulanan (Hari)', 'POS-DP-PLG-SIMPANG_TIGA-H', k_plg, 'PLANNING_OPS', 'Hari', 'LOWER_BETTER', 'MONTHLY', 'AVG', 40, 3.0, 'DRAFT')
     add_act.call(k_bmh, 'M01', 95.0, 96.0, 'APPROVED', 'Verifikasi petak selesai.')
     add_act.call(k_bmh, 'M02', 95.0, 74.0, 'DRAFT', 'Kendala akses lapangan saat hujan deras.')
+  end
+
+  def self.seed_manning_calculator(db)
+    # 1. Seed Location Drivers for all active district locations (deterministic sample values)
+    if db.query_one('SELECT COUNT(*) AS c FROM location_drivers')['c'].to_i == 0
+      locs = db.query("SELECT id, code, region, district, is_hq, mitra FROM locations WHERE is_active = 1 AND is_hq = 0 AND mitra != 'Regional Office' AND district != '-' ORDER BY id")
+      rosters = %w[22-8 11-4 5-2]
+      stmts = ['BEGIN TRANSACTION;']
+      locs.each_with_index do |l, idx|
+        h = l['code'].bytes.sum + idx * 17
+        eff_ha = case l['code']
+                 when 'PLG-SIMPANG_TIGA' then 24_500.0
+                 when 'RIAU-DURI_II'     then 18_200.0
+                 when 'KLT-SEBULU'       then 12_800.0
+                 else (6_000 + (h % 21) * 1_100).to_f
+                 end
+        gross_ha = (eff_ha * 1.28).round(0)
+        comp = (eff_ha / 38.0).round
+        plant_ha = (eff_ha * 0.19).round(0)
+        harv_ha = (eff_ha * 0.17).round(0)
+        is_peat = %w[Palembang Riau Jambi Muba Kalteng].include?(l['region'])
+        peat_ha = is_peat ? (eff_ha * 0.55).round(0) : (eff_ha * 0.10).round(0)
+        tma = is_peat ? [(peat_ha / 320.0).round, 8].max : 4
+        psp = [(eff_ha / 450.0).round, 10].max
+        dclass = eff_ha > 20_000 ? 'A' : (eff_ha >= 10_000 ? 'B' : 'C')
+        roster = l['code'] == 'PLG-SIMPANG_TIGA' ? '22-8' : rosters[h % 3]
+        micro = (h % 3 == 0) ? 'GUIDE_PANCANG' : 'FULL'
+        micro = 'FULL' if l['code'] == 'PLG-SIMPANG_TIGA'
+        mandah_camps = l['code'] == 'PLG-SIMPANG_TIGA' ? 2 : (eff_ha > 18_000 ? 2 : (eff_ha > 12_000 ? 1 : 0))
+        mandah_km = mandah_camps > 0 ? (25 + (h % 40)).to_f : 0.0
+        stmts << "INSERT INTO location_drivers (location_id, fiscal_year, gross_ha, effective_ha, compartment_count, annual_planting_ha, annual_harvest_ha, peat_ha, tma_points, psp_plots, district_class, roster_system, microplanning_mode, mandah_camp_count, mandah_distance_km, mandah_surveyor_per_camp, updated_by) VALUES (" \
+                 "#{l['id'].to_i}, 2026, #{gross_ha}, #{eff_ha}, #{comp}, #{plant_ha}, #{harv_ha}, #{peat_ha}, #{tma}, #{psp}, " \
+                 "#{db.sql_val(dclass)}, #{db.sql_val(roster)}, #{db.sql_val(micro)}, #{mandah_camps}, #{mandah_km}, 1.0, 'system');"
+      end
+      stmts << 'COMMIT;'
+      db.exec_script(stmts.join("\n"))
+
+      # Seed named mandah sites for PLG-SIMPANG_TIGA as example
+      bmh = db.query_one("SELECT id FROM locations WHERE code = 'PLG-SIMPANG_TIGA'")
+      if bmh
+        db.insert('location_mandah_sites', {
+          location_id: bmh['id'], fiscal_year: 2026, site_name: 'Camp Mandah Sektor Utara (Air Sugihan)',
+          distance_km: 38, surveyor_hc: 1.0, notes: 'Akses kanal/speed boat terpisah dari kantor distrik'
+        })
+        db.insert('location_mandah_sites', {
+          location_id: bmh['id'], fiscal_year: 2026, site_name: 'Camp Mandah Sektor Timur (Sungai Lumpur)',
+          distance_km: 45, surveyor_hc: 1.0, notes: 'Tim surveyor menetap di camp lapangan'
+        })
+      end
+    end
+
+    # 2. Seed Default Manning Norms & WLA Tasks
+    if db.query_one('SELECT COUNT(*) AS c FROM manning_norms')['c'].to_i == 0
+      norms = [
+        {
+          code: 'NORM-DP-HEAD', name: 'Planning Distrik Head (Fixed 1/Distrik)',
+          match_type: 'CODE_GLOB', match_value: 'POS-DP-*-H', priority: 10,
+          method: 'FIXED', fixed_hc: 1, driver_key: nil, norm_value: 1,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 1,
+          notes: 'Setiap distrik dipimpin 1 orang Planning Distrik Head.'
+        },
+        {
+          code: 'NORM-DP-OP', name: 'Operational Planning Distrik (Rasio Luas Efektif)',
+          match_type: 'CODE_GLOB', match_value: 'POS-DP-*-OP', priority: 15,
+          method: 'RATIO', fixed_hc: 1, driver_key: 'effective_ha', norm_value: 12_000,
+          apply_roster: 1, apply_mandah: 0, apply_microplanning: 1,
+          micro_full_factor: 1.0, micro_guide_factor: 0.65,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 6,
+          notes: '1 FTE Operational Planning per 12.000 Ha efektif, disesuaikan sistem mikroplanning & roster.'
+        },
+        {
+          code: 'NORM-DP-GIS', name: 'GIS Technician Distrik (Workload Analysis / WLA)',
+          match_type: 'CODE_GLOB', match_value: 'POS-DP-*-GIS', priority: 16,
+          method: 'WLA', fixed_hc: 1, driver_key: 'compartment_count', norm_value: 1,
+          effective_hours_yr: 1680, allowance_pct: 10,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 1,
+          micro_full_factor: 1.0, micro_guide_factor: 1.0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 5,
+          notes: 'Berbasis jam kerja efektif 1.680 jam/tahun + 10% allowance; task FULL_ONLY tidak dihitung pada mode Guide Pancang.'
+        },
+        {
+          code: 'NORM-DP-FS', name: 'Forest Surveyor Distrik (Rasio Ha Tanam+Panen + Mandah + Roster)',
+          match_type: 'CODE_GLOB', match_value: 'POS-DP-*-FS', priority: 17,
+          method: 'RATIO', fixed_hc: 1, driver_key: 'annual_ops_ha', norm_value: 3_000,
+          apply_roster: 1, apply_mandah: 1, mandah_travel_allowance_pct: 10,
+          apply_microplanning: 1, micro_full_factor: 1.0, micro_guide_factor: 0.5,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 15,
+          notes: '1 FTE Forest Surveyor per 3.000 Ha (tanam+panen)/tahun, dikali faktor mikroplanning & roster, ditambah tim mandah terpisah.'
+        },
+        {
+          code: 'NORM-REG-TAC-O', name: 'Tactical Planning Officer Region (Rasio Jumlah Distrik)',
+          match_type: 'CODE_GLOB', match_value: 'POS-OP-*-TAC-O', priority: 20,
+          method: 'RATIO', fixed_hc: 1, driver_key: 'district_count', norm_value: 6,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 6,
+          notes: '1 Tactical Planning Officer melayani 6 distrik dalam region.'
+        },
+        {
+          code: 'NORM-REG-LIC-O', name: 'License Officer Region (Rasio Jumlah Distrik)',
+          match_type: 'CODE_GLOB', match_value: 'POS-OP-*-LIC-O', priority: 21,
+          method: 'RATIO', fixed_hc: 1, driver_key: 'district_count', norm_value: 8,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 4,
+          notes: '1 License Officer melayani 8 distrik dalam region.'
+        },
+        {
+          code: 'NORM-PLM-O', name: 'Peat Compliance Officer (Rasio Titik TMA Gambut)',
+          match_type: 'CODE_GLOB', match_value: 'POS-PLM-O', priority: 25,
+          method: 'RATIO', fixed_hc: 1, driver_key: 'tma_points', norm_value: 35,
+          apply_roster: 1, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 6,
+          notes: '1 Peat Compliance Officer per 35 titik TMA gambut.'
+        },
+        {
+          code: 'NORM-HEAD-FIXED', name: 'Default Pimpinan (Div/Dept/SubDept/Section Head = Fixed 1)',
+          match_type: 'LEVEL', match_value: 'DIVISION_HEAD,DEPT_HEAD,SUB_DEPT_HEAD,SECTION_HEAD', priority: 90,
+          method: 'FIXED', fixed_hc: 1, driver_key: nil, norm_value: 1,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 1,
+          notes: 'Fallback default untuk seluruh posisi pimpinan.'
+        },
+        {
+          code: 'NORM-SPEC-FIXED', name: 'Default Specialist & Officer HQ (Fixed 2)',
+          match_type: 'LEVEL', match_value: 'SPECIALIST,OFFICER', priority: 95,
+          method: 'FIXED', fixed_hc: 2, driver_key: nil, norm_value: 1,
+          apply_roster: 0, apply_mandah: 0, apply_microplanning: 0,
+          round_rule: 'THRESHOLD', round_threshold: 0.3, min_hc: 1, max_hc: 10,
+          notes: 'Fallback default untuk posisi Specialist/Officer HQ.'
+        }
+      ]
+
+      norm_ids = {}
+      norms.each do |n|
+        norm_ids[n[:code]] = db.insert('manning_norms', n.merge(updated_by: 'system', is_active: 1))
+      end
+
+      # Seed WLA Tasks for GIS Technician
+      gis_id = norm_ids['NORM-DP-GIS']
+      if gis_id
+        tasks = [
+          ['Update & QA Peta Petak (Compartment)', 'PER_DRIVER', 'compartment_count', 1.0, 1.5, 'ALL', 1, '1.5 jam/petak/tahun'],
+          ['Pemetaan & Layout Mikroplanning Full', 'PER_DRIVER', 'compartment_count', 0.35, 3.0, 'FULL_ONLY', 2, 'Hanya berlaku bila distrik memakai Mikroplanning Full'],
+          ['Pembuatan Peta Guide Pancang', 'PER_DRIVER', 'compartment_count', 0.35, 1.0, 'GUIDE_ONLY', 3, 'Berlaku bila distrik memakai Guide Pancang saja'],
+          ['Digitasi Realisasi Tanam & Panen (BPC/RO)', 'MONTHLY', nil, 12, 24.0, 'ALL', 4, '24 jam/bulan closing peta'],
+          ['Sinkronisasi WebGIS & Audit Topologi', 'QUARTERLY', nil, 4, 20.0, 'ALL', 5, '20 jam/kuartal']
+        ]
+        tasks.each do |tname, freq, dkey, vol, hrs, scope, ord, notes|
+          db.insert('manning_wla_tasks', {
+            norm_id: gis_id, task_name: tname, frequency: freq, driver_key: dkey,
+            volume: vol, hours_per_unit: hrs, microplanning_scope: scope, sort_order: ord, notes: notes
+          })
+        end
+      end
+    end
   end
 end
