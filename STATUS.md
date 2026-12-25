@@ -1,22 +1,23 @@
 # Project Checkpoint
-**Updated:** 2026-12-21 23:33 UTC
+**Updated:** 2026-12-25 09:09 WIB
 
 ## Selesai (Sesi Terakhir)
-- **Project & Repo**: Project Antigravity `NewOrg-Planning` dan repo publik `mrozi96/NewOrg-Planning` (`main`) dibuat beserta workflow `.agents/workflows/{handoff,resume}.md`.
-- **Fase 0 & 1** (`01b3c2b`): Server Ruby WEBrick (`PORT=8090`) + SQLite, Auth/RBAC + scope lokasi 4-level (`Region → Mitra → Company → District`), Master Lokasi/Grade Band (1–20)/Matriks Limit Approval (editable), Audit Log, Profil Divisi, OChart 5 Department (OP, FMIS, Strategic Planning, Forest Resources, Peat Land Mgmt), Standard Manning vs Aktual, Direktori Karyawan (masking data sensitif HR), & Import CSV/XLSX.
-- **Fase 2** (`bf25e8b`): M9 Approval Workflow Engine (`backend/workflow.rb`, `public/js/approval.js`) berbasis rantai `reports_to` + `approval_limits`, dan M4 Role Charter & JD Cascading (`backend/role_charter.rb`, `public/js/charter.js`) dari `Corporate Planning Head HQ` sampai bawahan.
-- **Verifikasi**: `ruby -c` (11 file), `node --check` (10 file), dan smoke test end-to-end Fase 0, 1, dan 2 lulus.
+- **Clone & Server Lokal**: Repo `mrozi96/NewOrg-Planning` di-clone ke `/Users/azkaali/.gemini/antigravity/scratch/NewOrg-Planning` dan berjalan di `http://127.0.0.1:8090` (`./start.sh`).
+- **Master Lokasi Sinkron IOP**: Diekspor langsung dari `IOP-transform/data/plantation.db` ke `db/iop_master_locations.json` (9 Region, 7 Mitra, 79 Master PT, 118 Distrik + `HQ-JKT` + 8 Regional Office = 141 lokasi) dan ditambahkan filter berjenjang + pencarian di `public/js/master.js`.
+- **Struktur OP HQ & 8 OP Region**: Ditambahkan 2 Sub-Department HQ (`Land Management HQ`: Head + Specialist; `Operational Planning HQ`: Head + Senior Specialist + Specialist) dan 8 Sub-Department OP Region (`Riau/Perawang`, `Jambi/Tebing Tinggi`, `Muba/Jambi`, `Palembang/Palembang`, `Babel/Pangkalpinang`, `Kalbar/Pontianak`, `Kaltim/Samarinda`, `Kalteng/Sampit`).
+- **Struktur Tactical, License & 117 Planning Distrik**: Di bawah tiap OP Region dibuat `Tactical Planning` (Head & Officer), `License` (Head & Officer), dan `Planning Distrik` untuk seluruh 117 distrik IOP (masing-masing `Planning Distrik Head` → `Operational Planning`, `GIS Technician`, `Forest Surveyor`).
+- **OChart & Daftar Posisi**: `public/js/org.js` default collapse di level Region/Section + tombol `Ringkas Region` & pencarian cepat di Daftar Posisi; `ruby -c` dan re-seed DB lulus.
 
 ## File Terkait
-- `db/schema.sql` — skema SQLite Fase 0–2
-- `backend/{db,auth,audit,master_data,organization,manpower,importer,workflow,role_charter,seed,server}.rb` — API & seed data
-- `public/{index.html,styles.css}`, `public/js/{api,app,dashboard,profile,org,manpower,master,charter,approval,admin}.js` — SPA responsif
-- `start.sh` — launcher server (`http://127.0.0.1:8090`, siap jalan di Mac lokal)
+- `db/iop_master_locations.json` — master lokasi IOP (Region, Mitra, Company, District, HQ, Regional Office)
+- `backend/seed.rb` — batch seeding lokasi IOP, struktur OP HQ, 8 OP Region, Tactical/License, dan 117 Planning Distrik
+- `backend/master_data.rb`, `backend/server.rb` — filter opsi lokasi bersih (`-` diabaikan) & template CSV pakai kode IOP
+- `public/js/master.js`, `public/js/org.js` — filter & pencarian Master Lokasi serta default collapse OChart + pencarian Posisi
 
 ## Kendala / Catatan Teknis (Jika Ada)
-- `data/*.db*` diabaikan git; DB & seed otomatis dibuat saat `./start.sh`.
-- `RouterServlet` (`AbstractServlet`) dipakai di `backend/server.rb` agar `DELETE` & `PATCH` didukung WEBrick.
+- `data/*.db*` diabaikan git; DB & seed otomatis dibuat saat `./start.sh` (hapus `data/neworg_planning.db*` jika ingin re-seed ulang).
+- Lokasi Regional Office **Babel** sementara diset `Pangkalpinang` (dapat diubah jika menggunakan kota/site lain).
 - Akun demo: `admin/admin123`, `hradmin/hradmin123`, `divhead/divhead123`, `ophead/ophead123`, `bmhsec/bmhsec123`, `viewer/viewer123`.
 
 ## Langkah Berikutnya
-1. Mulai **Fase 3**: bangun **M5 KPI Management & Cascading** (`kpi_targets`, `kpi_actuals`, cascading antar posisi, tracking periode bulan/kuartal/semester/tahun, dan approval melalui `Workflow.submit_request`).
+1. Lanjutkan melengkapi struktur detail 4 Department lainnya (FMIS, Strategic Planning, Forest Resources, Peat Land Mgmt) bila diperlukan, atau mulai **Fase 3 — M5 KPI Management & Cascading** (`kpi_targets`, `kpi_actuals`, cascading antar posisi, tracking periode, dan approval via `Workflow.submit_request`).

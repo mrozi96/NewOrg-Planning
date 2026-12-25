@@ -1,0 +1,1947 @@
+{
+  "source": "IOP-transform/data/plantation.db",
+  "counts": {
+    "regions": 9,
+    "mitras": 7,
+    "companies": 79,
+    "districts": 118,
+    "extra_company_only": 14,
+    "total_locations": 141,
+    "regional_offices": 8
+  },
+  "regions": [
+    {
+      "code": "RIAU",
+      "name": "Riau",
+      "island": "Sumatera",
+      "sort_order": 1,
+      "is_active": 1
+    },
+    {
+      "code": "JMB",
+      "name": "Jambi",
+      "island": "Sumatera",
+      "sort_order": 2,
+      "is_active": 1
+    },
+    {
+      "code": "MUBA",
+      "name": "Muba",
+      "island": "Sumatera",
+      "sort_order": 3,
+      "is_active": 1
+    },
+    {
+      "code": "PLG",
+      "name": "Palembang",
+      "island": "Sumatera",
+      "sort_order": 4,
+      "is_active": 1
+    },
+    {
+      "code": "BBL",
+      "name": "Babel",
+      "island": "Sumatera",
+      "sort_order": 5,
+      "is_active": 1
+    },
+    {
+      "code": "KLB",
+      "name": "Kalbar",
+      "island": "Kalimantan",
+      "sort_order": 6,
+      "is_active": 1
+    },
+    {
+      "code": "KLT",
+      "name": "Kaltim",
+      "island": "Kalimantan",
+      "sort_order": 7,
+      "is_active": 1
+    },
+    {
+      "code": "KTG",
+      "name": "Kalteng",
+      "island": "Kalimantan",
+      "sort_order": 8,
+      "is_active": 1
+    },
+    {
+      "code": "KSL",
+      "name": "Kalsel",
+      "island": "Kalimantan",
+      "sort_order": 9,
+      "is_active": 1
+    }
+  ],
+  "mitras": [
+    {
+      "code": "APP",
+      "name": "APP",
+      "sort_order": 1,
+      "is_active": 1
+    },
+    {
+      "code": "GA",
+      "name": "Great Asia",
+      "sort_order": 2,
+      "is_active": 1
+    },
+    {
+      "code": "CHY",
+      "name": "Cahaya",
+      "sort_order": 3,
+      "is_active": 1
+    },
+    {
+      "code": "RMB",
+      "name": "Rimba",
+      "sort_order": 4,
+      "is_active": 1
+    },
+    {
+      "code": "SNY",
+      "name": "Sunny",
+      "sort_order": 5,
+      "is_active": 1
+    },
+    {
+      "code": "PSD",
+      "name": "Persada",
+      "sort_order": 6,
+      "is_active": 1
+    },
+    {
+      "code": "OTH",
+      "name": "Others",
+      "sort_order": 7,
+      "is_active": 1
+    }
+  ],
+  "companies": [
+    {
+      "code": "BRS",
+      "name": "PT. Bangun Rimba Sejahtera",
+      "region": "Babel",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "TMA",
+      "name": "PT. Tebo Multi Agro",
+      "region": "Jambi",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "WS",
+      "name": "PT. Wirakarya Sakti",
+      "region": "Jambi",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "RHMJ",
+      "name": "PT. Rimba Hutani Mas Jambi",
+      "region": "Jambi",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "FI",
+      "name": "PT. Finnantara Intiga",
+      "region": "Kalbar",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "WEL",
+      "name": "PT. Wanakerta Eka Lestari",
+      "region": "Kalbar",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "BMJ",
+      "name": "PT. Buana Megatama Jaya",
+      "region": "Kalbar",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "KP",
+      "name": "Kalbar Perdana",
+      "region": "Kalbar",
+      "mitra": "Others",
+      "is_active": 1
+    },
+    {
+      "code": "OOC-DAS",
+      "name": "Out of Concession DAS",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "OOC-WSP",
+      "name": "Out of Concession WSP",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "DAS",
+      "name": "PT. Duta Andalan Sukses",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "WSP",
+      "name": "PT. Wana Subur Persada",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "ATP",
+      "name": "PT. Asia Tani Persada",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "DTK",
+      "name": "PT. Daya Tani Kalbar",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "KSP",
+      "name": "PT. Kalimantan Subur Permai",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "KRL",
+      "name": "PT. Kumala Rimba Lestari",
+      "region": "Kalbar",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "WHP",
+      "name": "PT. Wana Hijau Pesaguan",
+      "region": "Kalbar",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "WIG",
+      "name": "PT. Wira Indah Gemilang",
+      "region": "Kalsel",
+      "mitra": "Others",
+      "is_active": 1
+    },
+    {
+      "code": "BIS",
+      "name": "PT. Borneo Ikhsan Sejahtera",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "MPGI",
+      "name": "PT. Mahakarya Perdana Gemilang I",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "MPGI",
+      "name": "PT. Mahakarya Perdana Gemilang II",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "NLI",
+      "name": "PT. Nusa Lestari Indah",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "is_active": 1
+    },
+    {
+      "code": "BAS",
+      "name": "PT. Bahtera Agro Sentosa",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "BPP",
+      "name": "PT. Baratama Putra Perkasa",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "CKP",
+      "name": "PT. Ceria Karya Pranawa",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "IPB",
+      "name": "PT. Indo Putra Bersama",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "KJB",
+      "name": "PT. KJB",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "KJB",
+      "name": "PT. Kotim Jaya Bersama",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "OBJ",
+      "name": "PT. Ocean Bagus Jaya",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "PBL",
+      "name": "PT. Putra Barito Lestari",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "SA",
+      "name": "PT. Siemon Agro",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "SHJI",
+      "name": "PT. Sumalindo Hutani Jaya I",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SHJI",
+      "name": "PT. Sumalindo Hutani Jaya II",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SHJ",
+      "name": "PT. Surya Hutani Jaya",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "KHL",
+      "name": "PT. Kelawit Hutani Lestari",
+      "region": "Kaltim",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "KWL",
+      "name": "PT. Kelawit Wana Lestari",
+      "region": "Kaltim",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "KPL",
+      "name": "PT. Kreasi Prima Lestari",
+      "region": "Kaltim",
+      "mitra": "Others",
+      "is_active": 1
+    },
+    {
+      "code": "AAU",
+      "name": "PT. Acacia Andalan Utama",
+      "region": "Kaltim",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "DML",
+      "name": "PT. Daya Maju Lestari",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "FSS",
+      "name": "PT. Fajar Surya Swadaya",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "SRL",
+      "name": "PT. Silva Rimba Lestari",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "is_active": 1
+    },
+    {
+      "code": "AAS",
+      "name": "PT. Agronusa Alam Sejahtera",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "BPPI",
+      "name": "PT. Bumi Persada Permai I",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "BPPI",
+      "name": "PT. Bumi Persada Permai II",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "PDIW",
+      "name": "PT. Putra Duta Indah Wood",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SBB",
+      "name": "PT. Sentosa Bahagia Bersama",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "TP",
+      "name": "PT. Tri Pupajaya",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "WAM",
+      "name": "PT. Wahana Agro Mulia",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "WN",
+      "name": "PT. Wanakasita Nusantara",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "WAS",
+      "name": "PT. Warna Agung Sejahtera",
+      "region": "Muba",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "RHMM",
+      "name": "PT. Rimba Hutani Mas Muba",
+      "region": "Muba",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "TCP",
+      "name": "PT. Tiesico Cahaya Pertiwi",
+      "region": "Muba",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "PBP",
+      "name": "PT. Pesona Belantara Persada",
+      "region": "Muba",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "SHP",
+      "name": "PT. Sumber Hijau Permai",
+      "region": "Muba",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "BAP",
+      "name": "PT. Bumi Andalas Permai",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "CBS",
+      "name": "PT. Ciptamas Bumi Subur",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "SBA",
+      "name": "PT. Sebangun Bumi Andalas",
+      "region": "Palembang",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "BMH",
+      "name": "PT. Bumi Mekar Hijau",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "AA",
+      "name": "PT. Arara Abadi",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "BDL",
+      "name": "PT. Bina Duta Laksana",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "MSK",
+      "name": "PT. Mutiara Sabuk Khatulistiwa",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "RAL",
+      "name": "PT. Riau Abadi Lestari",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "RUJ",
+      "name": "PT. Ruas Utama Jaya",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SS",
+      "name": "PT. SPA Serapung",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SKSM",
+      "name": "PT. SPA-KTH Sinar Merawang",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SPRCL",
+      "name": "PT. Sarana Pembangunan Riau Cipta Lestari",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SPT",
+      "name": "PT. Sarana Pembangunan Trada",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "SPA",
+      "name": "PT. Satria Perkasa Agung",
+      "region": "Riau",
+      "mitra": "APP",
+      "is_active": 1
+    },
+    {
+      "code": "AW",
+      "name": "PT. Artelindo Wiratama",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "MHJ",
+      "name": "PT. Mitra Hutani Jaya",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "RIA",
+      "name": "PT. Riau Indo Agropalma",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "is_active": 1
+    },
+    {
+      "code": "BDB",
+      "name": "PT. Bina Daya Bentala",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "BHA",
+      "name": "PT. Bukitbatu Hutani Alam",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "RML",
+      "name": "PT. Rimba Mandau Lestari",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "SPM",
+      "name": "PT. Sekato Pratama Makmur",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "SG",
+      "name": "PT. Suntara Gajapati",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "is_active": 1
+    },
+    {
+      "code": "BKM",
+      "name": "PT. Balai Kayang Mandiri",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "KPM",
+      "name": "PT. Kwartet Putra Melayu",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "is_active": 1
+    },
+    {
+      "code": "PSPI",
+      "name": "PT. Perawang Sukses Perkasa Industri",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "is_active": 1
+    }
+  ],
+  "locations": [
+    {
+      "code": "HQ-JKT",
+      "region": "HQ",
+      "mitra": "Corporate",
+      "company": "HQ Forestry Group",
+      "district": "Jakarta HQ",
+      "is_hq": 1,
+      "notes": "Head Office Jakarta"
+    },
+    {
+      "code": "REG-RIAU-PRW",
+      "region": "Riau",
+      "mitra": "Regional Office",
+      "company": "Regional Office Riau",
+      "district": "Perawang",
+      "is_hq": 0,
+      "notes": "Regional Office OP Riau (Perawang)"
+    },
+    {
+      "code": "REG-JMB-TBT",
+      "region": "Jambi",
+      "mitra": "Regional Office",
+      "company": "Regional Office Jambi",
+      "district": "Tebing Tinggi",
+      "is_hq": 0,
+      "notes": "Regional Office OP Jambi (Tebing Tinggi)"
+    },
+    {
+      "code": "REG-MUBA-JMB",
+      "region": "Muba",
+      "mitra": "Regional Office",
+      "company": "Regional Office Muba",
+      "district": "Jambi",
+      "is_hq": 0,
+      "notes": "Regional Office OP Muba (Jambi)"
+    },
+    {
+      "code": "REG-PLG-PLG",
+      "region": "Palembang",
+      "mitra": "Regional Office",
+      "company": "Regional Office Palembang",
+      "district": "Palembang",
+      "is_hq": 0,
+      "notes": "Regional Office OP Palembang (Palembang)"
+    },
+    {
+      "code": "REG-BBL-PGK",
+      "region": "Babel",
+      "mitra": "Regional Office",
+      "company": "Regional Office Babel",
+      "district": "Pangkalpinang",
+      "is_hq": 0,
+      "notes": "Regional Office OP Babel (Pangkalpinang)"
+    },
+    {
+      "code": "REG-KLB-PTK",
+      "region": "Kalbar",
+      "mitra": "Regional Office",
+      "company": "Regional Office Kalbar",
+      "district": "Pontianak",
+      "is_hq": 0,
+      "notes": "Regional Office OP Kalbar (Pontianak)"
+    },
+    {
+      "code": "REG-KLT-SMD",
+      "region": "Kaltim",
+      "mitra": "Regional Office",
+      "company": "Regional Office Kaltim",
+      "district": "Samarinda",
+      "is_hq": 0,
+      "notes": "Regional Office OP Kaltim (Samarinda)"
+    },
+    {
+      "code": "REG-KTG-SPT",
+      "region": "Kalteng",
+      "mitra": "Regional Office",
+      "company": "Regional Office Kalteng",
+      "district": "Sampit",
+      "is_hq": 0,
+      "notes": "Regional Office OP Kalteng (Sampit)"
+    },
+    {
+      "code": "BBL-JEBUS",
+      "region": "Babel",
+      "mitra": "Cahaya",
+      "company": "PT. Bangun Rimba Sejahtera",
+      "district": "D.JEBUS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "BBL-KAYU_ARANG",
+      "region": "Babel",
+      "mitra": "Cahaya",
+      "company": "PT. Bangun Rimba Sejahtera",
+      "district": "D.KAYU_ARANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-LANSISIP",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Tebo Multi Agro",
+      "district": "D.LANSISIP",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-I",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.I",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-II",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.II",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-III",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.III",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-IV",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.IV",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-V",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.V",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-VI",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.VI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-VII",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.VII",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-VIII",
+      "region": "Jambi",
+      "mitra": "APP",
+      "company": "PT. Wirakarya Sakti",
+      "district": "D.VIII",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "JMB-TUNGKAL_ULU",
+      "region": "Jambi",
+      "mitra": "Cahaya",
+      "company": "PT. Rimba Hutani Mas Jambi",
+      "district": "D.TUNGKAL_ULU",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-SANGGAU_MENGKIANG",
+      "region": "Kalbar",
+      "mitra": "APP",
+      "company": "PT. Finnantara Intiga",
+      "district": "D.SANGGAU_MENGKIANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-SANGGAU_PULAU_PUSAT",
+      "region": "Kalbar",
+      "mitra": "APP",
+      "company": "PT. Finnantara Intiga",
+      "district": "D.SANGGAU_PULAU_PUSAT",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-SINTANG",
+      "region": "Kalbar",
+      "mitra": "APP",
+      "company": "PT. Finnantara Intiga",
+      "district": "D.SINTANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-TUMBANG_TITI",
+      "region": "Kalbar",
+      "mitra": "Cahaya",
+      "company": "PT. Wanakerta Eka Lestari",
+      "district": "D.TUMBANG_TITI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-SUKAMARA",
+      "region": "Kalbar",
+      "mitra": "Great Asia",
+      "company": "D.SUKAMARA",
+      "district": "D.SUKAMARA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-HTR_AIR_HITAM",
+      "region": "Kalbar",
+      "mitra": "Great Asia",
+      "company": "HR/HTR Air Hitam Kalbar",
+      "district": "D.HTR AIR_HITAM",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-AIR_HITAM",
+      "region": "Kalbar",
+      "mitra": "Great Asia",
+      "company": "PT. Buana Megatama Jaya",
+      "district": "D.AIR_HITAM",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-PERDANA",
+      "region": "Kalbar",
+      "mitra": "Others",
+      "company": "-",
+      "district": "D.PERDANA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-DAS",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "company": "PT. Duta Andalan Sukses",
+      "district": "D.DAS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-WSP",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "company": "PT. Wana Subur Persada",
+      "district": "D.WSP",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-RUMBIA_LABAI",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "company": "PT. Asia Tani Persada",
+      "district": "D.RUMBIA_LABAI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-TAYAN",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "company": "PT. Kalimantan Subur Permai",
+      "district": "D.TAYAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-KENDAWANGAN",
+      "region": "Kalbar",
+      "mitra": "Sunny",
+      "company": "PT. Indo Putra Bersama",
+      "district": "D.KENDAWANGAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-KRL",
+      "region": "Kalbar",
+      "mitra": "Sunny",
+      "company": "PT. Kumala Rimba Lestari",
+      "district": "D.KRL",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-WHP",
+      "region": "Kalbar",
+      "mitra": "Sunny",
+      "company": "PT. Wana Hijau Pesaguan",
+      "district": "D.WHP",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KSL-WIG",
+      "region": "Kalsel",
+      "mitra": "Others",
+      "company": "-",
+      "district": "D.WIG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-MENTAYA",
+      "region": "Kalteng",
+      "mitra": "APP",
+      "company": "PT. Siemon Agro",
+      "district": "D.MENTAYA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-PUKUN",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "company": "PT. Borneo Ikhsan Sejahtera",
+      "district": "D.PUKUN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-BUNTOK",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "company": "PT. Nusa Lestari Indah",
+      "district": "D.BUNTOK",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-SUNGAI_AYUH",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "company": "PT. Nusa Lestari Indah",
+      "district": "D.SUNGAI_AYUH",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-PAMUKAN",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "HR/HTR Kalsel",
+      "district": "D.PAMUKAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-BAHTERA",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Bahtera Agro Sentosa",
+      "district": "D.BAHTERA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-SAMUDA",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Baratama Putra Perkasa",
+      "district": "D.SAMUDA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-SIMPANG_BURUNG",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Baratama Putra Perkasa",
+      "district": "D.SIMPANG_BURUNG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-HARAPAN",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Ceria Karya Pranawa",
+      "district": "D.HARAPAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-JAYA_BERSAMA",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. KJB",
+      "district": "D.JAYA BERSAMA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-KALAP_SEBAN",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Ocean Bagus Jaya",
+      "district": "D.KALAP_SEBAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KTG-LESTARI",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Putra Barito Lestari",
+      "district": "D.LESTARI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-SEDULANG",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "-",
+      "district": "D.SEDULANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-PESAB",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "PT. Sumalindo Hutani Jaya I",
+      "district": "D.PESAB",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-SEI_MAO",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "PT. Sumalindo Hutani Jaya II",
+      "district": "D.SEI_MAO",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-MUARA_BENGKAL",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "PT. Surya Hutani Jaya",
+      "district": "D.MUARA_BENGKAL",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-SANTAN",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "PT. Surya Hutani Jaya",
+      "district": "D.SANTAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-SEBULU",
+      "region": "Kaltim",
+      "mitra": "APP",
+      "company": "PT. Surya Hutani Jaya",
+      "district": "D.SEBULU",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-KELAWIT",
+      "region": "Kaltim",
+      "mitra": "Great Asia",
+      "company": "PT. Kelawit Hutani Lestari",
+      "district": "D.KELAWIT",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-KPL",
+      "region": "Kaltim",
+      "mitra": "Others",
+      "company": "PT. Kreasi Prima Lestari",
+      "district": "D.KPL",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-KELEKAT",
+      "region": "Kaltim",
+      "mitra": "Persada",
+      "company": "PT. Mahakarya Perdana Gemilang I",
+      "district": "D.KELEKAT",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-MAHAKARYA",
+      "region": "Kaltim",
+      "mitra": "Persada",
+      "company": "PT. Mahakarya Perdana Gemilang II",
+      "district": "D.MAHAKARYA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-KEMBANG_JANGGUT",
+      "region": "Kaltim",
+      "mitra": "Rimba",
+      "company": "PT. Acacia Andalan Utama",
+      "district": "D.KEMBANG_JANGGUT",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-DML",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "company": "PT. Daya Maju Lestari",
+      "district": "D.DML",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-FSS",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "company": "PT. Fajar Surya Swadaya",
+      "district": "D.FSS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLT-SRL",
+      "region": "Kaltim",
+      "mitra": "Sunny",
+      "company": "PT. Silva Rimba Lestari",
+      "district": "D.SRL",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-MENDIS",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Bumi Persada Permai I",
+      "district": "D.MENDIS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SELARO",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Bumi Persada Permai I",
+      "district": "D.SELARO",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-BINTIALO",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Bumi Persada Permai II",
+      "district": "D.BINTIALO",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_KAPAS",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Bumi Persada Permai II",
+      "district": "D.SEI_KAPAS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_HITAM",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Putra Duta Indah Wood",
+      "district": "D.SEI_HITAM",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SBB",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Sentosa Bahagia Bersama",
+      "district": "D.SBB",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_BENU",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Tri Pupajaya",
+      "district": "D.SEI_BENU",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_ANGGANG",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Wahana Agro Mulia",
+      "district": "D.SEI_ANGGANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-JATI_BARU",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Wanakasita Nusantara",
+      "district": "D.JATI_BARU",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_TAMAN",
+      "region": "Muba",
+      "mitra": "APP",
+      "company": "PT. Warna Agung Sejahtera",
+      "district": "D.SEI_TAMAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-BURING",
+      "region": "Muba",
+      "mitra": "Cahaya",
+      "company": "PT. Rimba Hutani Mas Muba",
+      "district": "D.BURING",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-MERANG",
+      "region": "Muba",
+      "mitra": "Cahaya",
+      "company": "PT. Rimba Hutani Mas Muba",
+      "district": "D.MERANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_TERENTANG",
+      "region": "Muba",
+      "mitra": "Cahaya",
+      "company": "PT. Tiesico Cahaya Pertiwi",
+      "district": "D.SEI_TERENTANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEI_PUDING",
+      "region": "Muba",
+      "mitra": "Great Asia",
+      "company": "PT. Pesona Belantara Persada",
+      "district": "D.SEI_PUDING",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-SEMBILANG",
+      "region": "Muba",
+      "mitra": "Great Asia",
+      "company": "PT. Sumber Hijau Permai",
+      "district": "D.SEMBILANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "MUBA-AAS",
+      "region": "Muba",
+      "mitra": "Others",
+      "company": "PT. Agronusa Alam Sejahtera",
+      "district": "D.AAS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-MUARA_SUGIHAN",
+      "region": "Palembang",
+      "mitra": "APP",
+      "company": "PT. Ciptamas Bumi Subur",
+      "district": "D.MUARA_SUGIHAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-APL_OKI",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "-",
+      "district": "D. APL_OKI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-AIR_SUGIHAN",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.AIR_SUGIHAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-BAGAN_RAME",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.BAGAN_RAME",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-BAGAN_TENGAH_APL_OKI",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.BAGAN_TENGAH-APL_OKI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SIMPANG_HERAN_TMKH_OKI",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.SIMPANG_HERAN-TMKH_OKI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SUNGAI_JELUTUNG_IPK_OK",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.SUNGAI_JELUTUNG-IPK_OKI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-TANJUNG_JATI_GEMPOL",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.TANJUNG_JATI_GEMPOL",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-TANJUNG_KAIT",
+      "region": "Palembang",
+      "mitra": "Cahaya",
+      "company": "PT. Bumi Andalas Permai",
+      "district": "D.TANJUNG_KAIT",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-KUALA_LUMPUR",
+      "region": "Palembang",
+      "mitra": "Great Asia",
+      "company": "PT. Sebangun Bumi Andalas",
+      "district": "D.KUALA_LUMPUR",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-L_HITAM_T_DAUN",
+      "region": "Palembang",
+      "mitra": "Great Asia",
+      "company": "PT. Sebangun Bumi Andalas",
+      "district": "D.L_HITAM-T_DAUN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SUNGAI_RIDING",
+      "region": "Palembang",
+      "mitra": "Great Asia",
+      "company": "PT. Sebangun Bumi Andalas",
+      "district": "D.SUNGAI_RIDING",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-TELUK_PULAI",
+      "region": "Palembang",
+      "mitra": "Great Asia",
+      "company": "PT. Sebangun Bumi Andalas",
+      "district": "D.TELUK_PULAI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-GAJAH_MATI_MENANG",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.GAJAH_MATI-MENANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-GEBANG",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.GEBANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-KETUPAK",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.KETUPAK",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-PADANG_SUGIHAN",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.PADANG_SUGIHAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SERDANG",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.SERDANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SIMPANG_TIGA",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.SIMPANG_TIGA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SUNGAI_BEYUKU",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.SUNGAI_BEYUKU",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "PLG-SUNGAI_PENYABUNGAN",
+      "region": "Palembang",
+      "mitra": "Rimba",
+      "company": "PT. Bumi Mekar Hijau",
+      "district": "D.SUNGAI_PENYABUNGAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-DURI_II",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.DURI_II",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-DURI_III",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.DURI_III",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MALAKO",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.MALAKO",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MELIBUR",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.MELIBUR",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MERAWANG",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.MERAWANG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MINAS",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.MINAS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-NILO",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.NILO",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SIAK",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.SIAK",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SOREK",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.SOREK",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-TAPUNG",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Arara Abadi",
+      "district": "D.TAPUNG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-ANAK_SERKA",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Bina Duta Laksana",
+      "district": "D.ANAK_SERKA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-GAUNG_KIRI",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Mutiara Sabuk Khatulistiwa",
+      "district": "D.GAUNG_KIRI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-ROKAN",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Ruas Utama Jaya",
+      "district": "D.ROKAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SERAPUNG",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. SPA Serapung",
+      "district": "D.SERAPUNG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SIMPANG_KANAN",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Satria Perkasa Agung",
+      "district": "D.SIMPANG_KANAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-KELAWARAN",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "company": "PT. Artelindo Wiratama",
+      "district": "D.KELAWARAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SEI_SANGAR",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "company": "PT. Mitra Hutani Jaya",
+      "district": "D.SEI_SANGAR",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-SIMPANG_KIRI",
+      "region": "Riau",
+      "mitra": "Cahaya",
+      "company": "PT. Riau Indo Agropalma",
+      "district": "D.SIMPANG_KIRI",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-JURONG",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "company": "PT. Bina Daya Bentala",
+      "district": "D.JURONG",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MAKMUR",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "company": "PT. Bukitbatu Hutani Alam",
+      "district": "D.MAKMUR",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-MEREMPAN",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "company": "PT. Rimba Mandau Lestari",
+      "district": "D.MEREMPAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-HUMUS",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "company": "PT. Sekato Pratama Makmur",
+      "district": "D.HUMUS",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-BASILAM",
+      "region": "Riau",
+      "mitra": "Great Asia",
+      "company": "PT. Suntara Gajapati",
+      "district": "D.BASILAM",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-BUNGA_RAYA",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "company": "PT. Balai Kayang Mandiri",
+      "district": "D.BUNGA_RAYA",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-KWARTET",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "company": "PT. Kwartet Putra Melayu",
+      "district": "D.KWARTET",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-LIPAT_KAIN",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "company": "PT. Perawang Sukses Perkasa Industri",
+      "district": "D.LIPAT_KAIN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "RIAU-PETAPAHAN",
+      "region": "Riau",
+      "mitra": "Rimba",
+      "company": "PT. Perawang Sukses Perkasa Industri",
+      "district": "D.PETAPAHAN",
+      "is_hq": 0,
+      "notes": null
+    },
+    {
+      "code": "KLB-PT-KP",
+      "region": "Kalbar",
+      "mitra": "Others",
+      "company": "Kalbar Perdana",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KLB-PT-OOC_DAS",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "company": "Out of Concession DAS",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KLB-PT-OOC_WSP",
+      "region": "Kalbar",
+      "mitra": "Persada",
+      "company": "Out of Concession WSP",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KLB-PT-TK",
+      "region": "Kalbar",
+      "mitra": "Rimba",
+      "company": "PT. Daya Tani Kalbar",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KSL-PT-WIG",
+      "region": "Kalsel",
+      "mitra": "Others",
+      "company": "PT. Wira Indah Gemilang",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KTG-PT-MPGI",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "company": "PT. Mahakarya Perdana Gemilang I",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KTG-PT-MPGI_2",
+      "region": "Kalteng",
+      "mitra": "Persada",
+      "company": "PT. Mahakarya Perdana Gemilang II",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KTG-PT-IPB",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Indo Putra Bersama",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KTG-PT-KJB",
+      "region": "Kalteng",
+      "mitra": "Sunny",
+      "company": "PT. Kotim Jaya Bersama",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "KLT-PT-KWL",
+      "region": "Kaltim",
+      "mitra": "Great Asia",
+      "company": "PT. Kelawit Wana Lestari",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "RIAU-PT-RAL",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Riau Abadi Lestari",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "RIAU-PT-SKSM",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. SPA-KTH Sinar Merawang",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "RIAU-PT-SPRCL",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Sarana Pembangunan Riau Cipta Lestari",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    },
+    {
+      "code": "RIAU-PT-SPT",
+      "region": "Riau",
+      "mitra": "APP",
+      "company": "PT. Sarana Pembangunan Trada",
+      "district": "-",
+      "is_hq": 0,
+      "notes": "Master PT IOP (belum memiliki distrik spesifik)"
+    }
+  ]
+}

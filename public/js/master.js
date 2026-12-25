@@ -22,14 +22,65 @@ window.MasterView = {
     else await this.renderApproval(body, canEdit);
   },
 
+  locFilter: { region: '', mitra: '', company: '', q: '' },
+
   async renderLocations(body, canEdit) {
     const res = await API.get('/api/locations');
-    const items = res.items || [];
+    const allItems = res.items || [];
+    const nonHq = allItems.filter((l) => !l.is_hq);
+    const statRegions = new Set(nonHq.map((l) => l.region)).size;
+    const statMitras = new Set(nonHq.map((l) => l.mitra)).size;
+    const statCompanies = new Set(nonHq.map((l) => l.company).filter((v) => v && v !== '-')).size;
+    const statDistricts = new Set(nonHq.map((l) => l.district).filter((v) => v && v !== '-')).size;
+
+    const regions = [...new Set(allItems.map((l) => l.region))];
+    const rFiltered = this.locFilter.region ? allItems.filter((l) => l.region === this.locFilter.region) : allItems;
+    const mitras = [...new Set(rFiltered.map((l) => l.mitra))];
+    if (this.locFilter.mitra && !mitras.includes(this.locFilter.mitra)) this.locFilter.mitra = '';
+    const mFiltered = this.locFilter.mitra ? rFiltered.filter((l) => l.mitra === this.locFilter.mitra) : rFiltered;
+    const companies = [...new Set(mFiltered.map((l) => l.company).filter((v) => v && v !== '-'))];
+    if (this.locFilter.company && !companies.includes(this.locFilter.company)) this.locFilter.company = '';
+    const cFiltered = this.locFilter.company ? mFiltered.filter((l) => l.company === this.locFilter.company) : mFiltered;
+    const q = (this.locFilter.q || '').trim().toLowerCase();
+    const items = q
+      ? cFiltered.filter((l) =>
+          [l.code, l.region, l.mitra, l.company, l.district].some((v) => (v || '').toLowerCase().includes(q))
+        )
+      : cFiltered;
+
     body.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Master Lokasi (Region → Mitra → Company → District)</h3>
+          <div>
+            <h3 class="card-title">Master Lokasi IOP (Region → Mitra → Company → District)</h3>
+            <div class="muted" style="font-size:12px;margin-top:4px">
+              Sinkron dengan IOP: <strong>${statRegions}</strong> Region · <strong>${statMitras}</strong> Mitra · <strong>${statCompanies}</strong> Company · <strong>${statDistricts}</strong> Distrik (+ HQ) · Menampilkan <strong>${items.length}</strong> dari ${allItems.length} baris
+            </div>
+          </div>
           ${canEdit ? '<button class="btn btn-primary btn-sm" id="btn-loc-add">+ Tambah Lokasi</button>' : ''}
+        </div>
+        <div class="form-grid" style="margin-bottom:12px;grid-template-columns:repeat(4,minmax(140px,1fr))">
+          <label><span>Region</span>
+            <select id="loc-f-region">
+              <option value="">Semua Region</option>
+              ${regions.map((r) => `<option value="${API.esc(r)}" ${this.locFilter.region === r ? 'selected' : ''}>${API.esc(r)}</option>`).join('')}
+            </select>
+          </label>
+          <label><span>Mitra</span>
+            <select id="loc-f-mitra">
+              <option value="">Semua Mitra</option>
+              ${mitras.map((m) => `<option value="${API.esc(m)}" ${this.locFilter.mitra === m ? 'selected' : ''}>${API.esc(m)}</option>`).join('')}
+            </select>
+          </label>
+          <label><span>Company</span>
+            <select id="loc-f-company">
+              <option value="">Semua Company</option>
+              ${companies.map((c) => `<option value="${API.esc(c)}" ${this.locFilter.company === c ? 'selected' : ''}>${API.esc(c)}</option>`).join('')}
+            </select>
+          </label>
+          <label><span>Cari Kode / Company / Distrik</span>
+            <input id="loc-f-q" type="search" value="${API.esc(this.locFilter.q)}" placeholder="Ketik kata kunci...">
+          </label>
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Kode</th><th>Region</th><th>Mitra</th><th>Company</th><th>District</th><th>Tipe</th>${canEdit ? '<th></th>' : ''}</tr></thead>
@@ -47,11 +98,33 @@ window.MasterView = {
         </table></div>
       </div>
     `;
+    document.getElementById('loc-f-region').addEventListener('change', (e) => {
+      this.locFilter.region = e.target.value;
+      this.locFilter.mitra = '';
+      this.locFilter.company = '';
+      this.renderLocations(body, canEdit);
+    });
+    document.getElementById('loc-f-mitra').addEventListener('change', (e) => {
+      this.locFilter.mitra = e.target.value;
+      this.locFilter.company = '';
+      this.renderLocations(body, canEdit);
+    });
+    document.getElementById('loc-f-company').addEventListener('change', (e) => {
+      this.locFilter.company = e.target.value;
+      this.renderLocations(body, canEdit);
+    });
+    const qInput = document.getElementById('loc-f-q');
+    qInput.addEventListener('input', (e) => {
+      this.locFilter.q = e.target.value;
+      this.renderLocations(body, canEdit);
+      const next = document.getElementById('loc-f-q');
+      if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+    });
     const addBtn = document.getElementById('btn-loc-add');
     if (addBtn) addBtn.addEventListener('click', () => this.openLocationModal(null, body, canEdit));
     body.querySelectorAll('[data-edit-loc]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const l = items.find((x) => x.id === Number(btn.dataset.editLoc));
+        const l = allItems.find((x) => x.id === Number(btn.dataset.editLoc));
         this.openLocationModal(l, body, canEdit);
       });
     });
@@ -61,11 +134,11 @@ window.MasterView = {
     const isEdit = !!l;
     App.openModal(isEdit ? `Edit Lokasi ${l.code}` : 'Tambah Lokasi', `
       <form id="loc-form" class="form-grid">
-        <label><span>Kode</span><input name="code" value="${API.esc(l?.code || '')}" required placeholder="SUM-OKP-D2"></label>
-        <label><span>Region</span><input name="region" value="${API.esc(l?.region || '')}" required placeholder="Sumatra"></label>
-        <label><span>Mitra</span><input name="mitra" value="${API.esc(l?.mitra || '')}" required placeholder="Sinarmas Forestry"></label>
-        <label><span>Company</span><input name="company" value="${API.esc(l?.company || '')}" required placeholder="PT ..."></label>
-        <label class="full"><span>District</span><input name="district" value="${API.esc(l?.district || '')}" required></label>
+        <label><span>Kode</span><input name="code" value="${API.esc(l?.code || '')}" required placeholder="PLG-SIMPANG_TIGA"></label>
+        <label><span>Region</span><input name="region" value="${API.esc(l?.region || '')}" required placeholder="Palembang"></label>
+        <label><span>Mitra</span><input name="mitra" value="${API.esc(l?.mitra || '')}" required placeholder="Rimba"></label>
+        <label><span>Company</span><input name="company" value="${API.esc(l?.company || '')}" required placeholder="PT. Bumi Mekar Hijau"></label>
+        <label class="full"><span>District</span><input name="district" value="${API.esc(l?.district || '')}" required placeholder="D.SIMPANG_TIGA"></label>
         <label style="flex-direction:row;align-items:center;gap:8px"><input name="is_hq" type="checkbox" ${l?.is_hq ? 'checked' : ''}> Lokasi HQ</label>
       </form>
     `, `

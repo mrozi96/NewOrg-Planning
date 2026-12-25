@@ -337,7 +337,7 @@ handler = proc do |req, res|
         res['Content-Type'] = 'text/csv; charset=utf-8'
         res['Content-Disposition'] = 'attachment; filename="template_karyawan_neworg.csv"'
         res.body = "emp_no,full_name,grade,position_code,location_code,employment_status,email,phone,education,major,join_date\n" \
-                   "PLN-0101,Contoh Nama Karyawan,7,POS-OP-BMH-O,SUM-BMH-D1,PERMANENT,nama@planning.local,081200000000,S1,Kehutanan,2026-01-15\n"
+                   "PLN-0101,Contoh Nama Karyawan,7,POS-DP-PLG-SIMPANG_TIGA-OP,PLG-SIMPANG_TIGA,PERMANENT,nama@planning.local,081200000000,S1,Kehutanan,2026-01-15\n"
         next
       end
 

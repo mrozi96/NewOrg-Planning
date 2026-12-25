@@ -3,7 +3,10 @@ window.OrgView = {
   tab: 'ochart',
   zoom: 1,
   collapsed: new Set(),
+  collapsedInitialized: false,
   searchQuery: '',
+  posFilter: '',
+  unitFilter: '',
   orgUnits: [],
   positions: [],
   locations: [],
@@ -20,6 +23,13 @@ window.OrgView = {
     this.positions = posRes.items || [];
     this.locations = locRes.items || [];
     this.gradeBands = gbRes.items || [];
+
+    if (!this.collapsedInitialized) {
+      this.positions
+        .filter((p) => p.position_level === 'SUB_DEPT_HEAD' || p.position_level === 'SECTION_HEAD')
+        .forEach((p) => this.collapsed.add(p.id));
+      this.collapsedInitialized = true;
+    }
 
     const canEdit = App.can('manage_org');
     container.innerHTML = `
@@ -49,6 +59,7 @@ window.OrgView = {
         <div class="btn-group">
           <input id="oc-search" type="search" placeholder="Cari posisi / nama / unit..." value="${API.esc(this.searchQuery)}" style="min-width:240px">
           <button class="btn btn-secondary btn-sm" id="oc-expand-all">Expand Semua</button>
+          <button class="btn btn-secondary btn-sm" id="oc-collapse-region">Ringkas Region</button>
           <button class="btn btn-secondary btn-sm" id="oc-collapse-l2">Ringkas Dept</button>
         </div>
         <div class="btn-group">
@@ -93,6 +104,13 @@ window.OrgView = {
     });
     document.getElementById('oc-expand-all').addEventListener('click', () => {
       this.collapsed.clear();
+      this.renderOChart(body, rootContainer, canEdit);
+    });
+    document.getElementById('oc-collapse-region').addEventListener('click', () => {
+      this.collapsed.clear();
+      this.positions
+        .filter((p) => p.position_level === 'SUB_DEPT_HEAD' || p.position_level === 'SECTION_HEAD')
+        .forEach((p) => this.collapsed.add(p.id));
       this.renderOChart(body, rootContainer, canEdit);
     });
     document.getElementById('oc-collapse-l2').addEventListener('click', () => {
@@ -203,15 +221,27 @@ window.OrgView = {
   },
 
   renderPositions(body, rootContainer, canEdit) {
+    const q = (this.posFilter || '').trim().toLowerCase();
+    const filtered = q
+      ? this.positions.filter((p) =>
+          [p.code, p.title, p.org_unit_name, p.position_level, p.region, p.district, p.reports_to_title]
+            .some((v) => (v || '').toLowerCase().includes(q))
+        )
+      : this.positions;
     body.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Daftar Posisi</h3>
-          ${canEdit ? '<button class="btn btn-primary btn-sm" id="btn-add-pos">+ Tambah Posisi</button>' : ''}
+          <div>
+            <h3 class="card-title">Daftar Posisi (${filtered.length} / ${this.positions.length})</h3>
+          </div>
+          <div class="btn-group">
+            <input id="pos-search" type="search" value="${API.esc(this.posFilter)}" placeholder="Cari posisi / region / distrik..." style="min-width:220px">
+            ${canEdit ? '<button class="btn btn-primary btn-sm" id="btn-add-pos">+ Tambah Posisi</button>' : ''}
+          </div>
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th>Kode</th><th>Judul Posisi</th><th>Unit</th><th>Level</th><th>Grade</th><th>Atasan</th><th>Lokasi</th><th class="num">HC</th>${canEdit ? '<th></th>' : ''}</tr></thead>
-          <tbody>${this.positions.map((p) => `
+          <tbody>${filtered.map((p) => `
             <tr>
               <td class="mono">${API.esc(p.code)}</td>
               <td><strong>${API.esc(p.title)}</strong></td>
@@ -227,6 +257,15 @@ window.OrgView = {
         </table></div>
       </div>
     `;
+    const ps = document.getElementById('pos-search');
+    if (ps) {
+      ps.addEventListener('input', (e) => {
+        this.posFilter = e.target.value;
+        this.renderPositions(body, rootContainer, canEdit);
+        const next = document.getElementById('pos-search');
+        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+      });
+    }
     const addBtn = document.getElementById('btn-add-pos');
     if (addBtn) addBtn.addEventListener('click', () => this.openPositionModal(null, rootContainer));
     body.querySelectorAll('[data-edit-pos]').forEach((btn) => {

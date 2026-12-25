@@ -17,16 +17,29 @@ module Seed
     seed_role_charters(db)
   end
 
+  IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
+
   def self.seed_locations(db)
     return if db.query_one('SELECT COUNT(*) AS c FROM locations')['c'].to_i > 0
+    if File.exist?(IOP_LOCATIONS_PATH)
+      payload = JSON.parse(File.read(IOP_LOCATIONS_PATH))
+      rows = payload['locations'] || []
+      stmts = ['BEGIN TRANSACTION;']
+      rows.each do |r|
+        stmts << "INSERT INTO locations (code, region, mitra, company, district, is_hq, is_active, notes) VALUES (" \
+                 "#{db.sql_val(r['code'])}, #{db.sql_val(r['region'])}, #{db.sql_val(r['mitra'])}, " \
+                 "#{db.sql_val(r['company'])}, #{db.sql_val(r['district'])}, #{r['is_hq'].to_i}, 1, #{db.sql_val(r['notes'])});"
+      end
+      stmts << 'COMMIT;'
+      db.exec_script(stmts.join("\n"))
+      return
+    end
+
     rows = [
       ['HQ-JKT', 'HQ', 'Corporate', 'HQ Forestry Group', 'Jakarta HQ', 1],
-      ['SUM-BMH-D1', 'Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Simpang Heran', 0],
-      ['SUM-BMH-D2', 'Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Sungai Baung', 0],
-      ['SUM-OKP-D1', 'Sumatra', 'Sinarmas Forestry', 'PT Ogan Komering', 'Distrik Air Sugihan', 0],
-      ['SUM-RPP-D1', 'Sumatra', 'Mitra Riau', 'PT Riau Prima Lestari', 'Distrik Pelalawan', 0],
-      ['KAL-TJI-D1', 'Kalimantan', 'Mitra Kalimantan', 'PT Tajung Indah', 'Distrik Berau', 0],
-      ['KAL-BPI-D1', 'Kalimantan', 'Mitra Kalimantan', 'PT Borneo Pulp Industri', 'Distrik Kutai', 0]
+      ['PLG-SIMPANG_TIGA', 'Palembang', 'Rimba', 'PT. Bumi Mekar Hijau', 'D.SIMPANG_TIGA', 0],
+      ['RIAU-DURI_II', 'Riau', 'APP', 'PT. Arara Abadi', 'D.DURI_II', 0],
+      ['KLT-SEBULU', 'Kaltim', 'APP', 'PT. Surya Hutani Jaya', 'D.SEBULU', 0]
     ]
     rows.each do |code, reg, mitra, comp, dist, is_hq|
       db.insert('locations', {
@@ -113,9 +126,10 @@ module Seed
     return if db.query_one('SELECT COUNT(*) AS c FROM org_units')['c'].to_i > 0
 
     hq = db.query_one("SELECT id FROM locations WHERE code = 'HQ-JKT'")['id']
-    sum_bmh = db.query_one("SELECT id FROM locations WHERE code = 'SUM-BMH-D1'")['id']
-    sum_rpp = db.query_one("SELECT id FROM locations WHERE code = 'SUM-RPP-D1'")['id']
-    kal_tji = db.query_one("SELECT id FROM locations WHERE code = 'KAL-TJI-D1'")['id']
+    sum_bmh = db.query_one("SELECT id FROM locations WHERE code = 'PLG-SIMPANG_TIGA'")['id']
+    sum_rpp = db.query_one("SELECT id FROM locations WHERE code = 'RIAU-DURI_II'")['id']
+
+    loc_id_by_code = ->(c) { db.query_one('SELECT id FROM locations WHERE code = ?', [c])&.dig('id') }
 
     # Division
     div_id = db.insert('org_units', {
@@ -140,23 +154,39 @@ module Seed
       })
     end
 
-    # Sample Sub-Departments & Sections
-    sub_op_sum = db.insert('org_units', {
-      code: 'SUB-OP-SUM', name: 'Regional Planning Sumatra', short_name: 'Reg. Sumatra',
-      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: sum_bmh, sort_order: 1
+    # Sub-Departments OP HQ (under Head of OP at HQ-JKT)
+    sub_op_lm = db.insert('org_units', {
+      code: 'SUB-OP-LM', name: 'Land Management HQ', short_name: 'Land Mgmt HQ',
+      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: hq, sort_order: 1,
+      description: 'Sub Department Land Management tingkat HQ di bawah Operational Planning & Regional.'
     })
-    sub_op_kal = db.insert('org_units', {
-      code: 'SUB-OP-KAL', name: 'Regional Planning Kalimantan', short_name: 'Reg. Kalimantan',
-      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: kal_tji, sort_order: 2
+    sub_op_hq = db.insert('org_units', {
+      code: 'SUB-OP-OPHQ', name: 'Operational Planning HQ', short_name: 'OP HQ',
+      unit_type: 'SUB_DEPARTMENT', parent_id: dept_ids['DEPT-OP'], location_id: hq, sort_order: 2,
+      description: 'Sub Department Operational Planning tingkat HQ di bawah Operational Planning & Regional.'
     })
-    sec_op_bmh = db.insert('org_units', {
-      code: 'SEC-OP-BMH', name: 'District Planning BMH', short_name: 'DP BMH',
-      unit_type: 'SECTION', parent_id: sub_op_sum, location_id: sum_bmh, sort_order: 1
-    })
-    sec_op_rpp = db.insert('org_units', {
-      code: 'SEC-OP-RPP', name: 'District Planning RPP', short_name: 'DP RPP',
-      unit_type: 'SECTION', parent_id: sub_op_sum, location_id: sum_rpp, sort_order: 2
-    })
+
+    # Sub-Departments OP Region (8 Regions)
+    op_regions = [
+      ['RIAU', 'Riau',      'SUB-OP-RIAU', 'OP Region Riau',      'OP Riau',      'REG-RIAU-PRW', 3, 'Sub Department Operational Planning Region Riau (Perawang)'],
+      ['JMB',  'Jambi',     'SUB-OP-JMB',  'OP Region Jambi',     'OP Jambi',     'REG-JMB-TBT',  4, 'Sub Department Operational Planning Region Jambi (Tebing Tinggi)'],
+      ['MUBA', 'Muba',      'SUB-OP-MUBA', 'OP Region Muba',      'OP Muba',      'REG-MUBA-JMB', 5, 'Sub Department Operational Planning Region Muba (Jambi)'],
+      ['PLG',  'Palembang', 'SUB-OP-PLG',  'OP Region Palembang', 'OP Palembang', 'REG-PLG-PLG',  6, 'Sub Department Operational Planning Region Palembang (Palembang)'],
+      ['BBL',  'Babel',     'SUB-OP-BBL',  'OP Region Babel',     'OP Babel',     'REG-BBL-PGK',  7, 'Sub Department Operational Planning Region Babel (Pangkalpinang)'],
+      ['KLB',  'Kalbar',    'SUB-OP-KLB',  'OP Region Kalbar',    'OP Kalbar',    'REG-KLB-PTK',  8, 'Sub Department Operational Planning Region Kalbar (Pontianak)'],
+      ['KLT',  'Kaltim',    'SUB-OP-KLT',  'OP Region Kaltim',    'OP Kaltim',    'REG-KLT-SMD',  9, 'Sub Department Operational Planning Region Kaltim (Samarinda)'],
+      ['KTG',  'Kalteng',   'SUB-OP-KTG',  'OP Region Kalteng',   'OP Kalteng',   'REG-KTG-SPT', 10, 'Sub Department Operational Planning Region Kalteng (Sampit)']
+    ]
+    sub_op_ids = {}
+    sub_op_locs = {}
+    op_regions.each do |_rc, _reg, code, name, short, loc_code, ord, desc|
+      lid = loc_id_by_code.call(loc_code)
+      sub_op_locs[code] = lid
+      sub_op_ids[code] = db.insert('org_units', {
+        code: code, name: name, short_name: short, unit_type: 'SUB_DEPARTMENT',
+        parent_id: dept_ids['DEPT-OP'], location_id: lid, sort_order: ord, description: desc
+      })
+    end
     sec_fmis_gis = db.insert('org_units', {
       code: 'SEC-FMIS-GIS', name: 'GIS & Remote Sensing Section', short_name: 'GIS & RS',
       unit_type: 'SECTION', parent_id: dept_ids['DEPT-FMIS'], location_id: hq, sort_order: 1
@@ -195,13 +225,101 @@ module Seed
     p_fr  = add_pos.call('POS-FR-H', 'Head of Forest Resources', dept_ids['DEPT-FR'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
     p_plm = add_pos.call('POS-PLM-H', 'Head of Peat Land Management', dept_ids['DEPT-PLM'], 'DEPT_HEAD', 10, 11, p_div, hq, true, true, 1)
 
-    # OP subtree
-    p_op_sum = add_pos.call('POS-OP-SUM-H', 'Sub Dept Head Regional Planning Sumatra', sub_op_sum, 'SUB_DEPT_HEAD', 9, 10, p_op, sum_bmh, true, true, 1)
-    p_op_kal = add_pos.call('POS-OP-KAL-H', 'Sub Dept Head Regional Planning Kalimantan', sub_op_kal, 'SUB_DEPT_HEAD', 9, 10, p_op, kal_tji, true, false, 1)
-    p_op_bmh_s = add_pos.call('POS-OP-BMH-S', 'Section Head Planning BMH', sec_op_bmh, 'SECTION_HEAD', 8, 9, p_op_sum, sum_bmh, true, true, 1)
-    add_pos.call('POS-OP-BMH-O', 'Operational Planning Officer BMH', sec_op_bmh, 'OFFICER', 1, 7, p_op_bmh_s, sum_bmh, false, false, 3)
-    p_op_rpp_s = add_pos.call('POS-OP-RPP-S', 'Section Head Planning RPP', sec_op_rpp, 'SECTION_HEAD', 8, 9, p_op_sum, sum_rpp, true, false, 1)
-    add_pos.call('POS-OP-RPP-O', 'Operational Planning Officer RPP', sec_op_rpp, 'OFFICER', 1, 7, p_op_rpp_s, sum_rpp, false, false, 2)
+    # OP HQ subtree (under Head of OP at HQ-JKT)
+    p_lm_h = add_pos.call('POS-OP-LM-H', 'Land Management Head', sub_op_lm, 'SUB_DEPT_HEAD', 9, 10, p_op, hq, true, true, 1)
+    add_pos.call('POS-OP-LM-SP', 'Land Management Specialist', sub_op_lm, 'SPECIALIST', 7, 12, p_lm_h, hq, false, false, 1)
+
+    p_ophq_h = add_pos.call('POS-OP-HQ-H', 'Operational Planning Head', sub_op_hq, 'SUB_DEPT_HEAD', 9, 10, p_op, hq, true, true, 1)
+    add_pos.call('POS-OP-HQ-SSP', 'Operational Planning Senior Specialist', sub_op_hq, 'SPECIALIST', 9, 12, p_ophq_h, hq, false, false, 1)
+    add_pos.call('POS-OP-HQ-SP', 'Operational Planning Specialist', sub_op_hq, 'SPECIALIST', 7, 10, p_ophq_h, hq, false, false, 1)
+
+    # OP subtree: 8 Regional Sub Dept Heads -> Tactical Planning, License, & Planning Distrik (per IOP district)
+    sub_head_ids = {}
+    op_regions.each do |rc, reg, sub_code, _name, _short, _loc_code, _ord, _desc|
+      crit = %w[RIAU JMB PLG KLB KLT].include?(rc)
+      sub_head_ids[rc] = add_pos.call(
+        "POS-OP-#{rc}-H", "Sub Dept Head OP Region #{reg}", sub_op_ids[sub_code],
+        'SUB_DEPT_HEAD', 9, 10, p_op, sub_op_locs[sub_code], true, crit, 1
+      )
+    end
+
+    # Batch-insert all Regional Sections (Tactical Planning, License) and District Sections (Planning Distrik)
+    district_locs_by_region = db.query(
+      "SELECT id, code, region, district, company FROM locations WHERE is_active = 1 AND is_hq = 0 AND mitra != 'Regional Office' AND district != '-' ORDER BY region, district"
+    ).group_by { |l| l['region'] }
+
+    ou_stmts = ['BEGIN TRANSACTION;']
+    op_regions.each do |rc, reg, sub_code, _name, _short, _loc_code, _ord, _desc|
+      pid = sub_op_ids[sub_code]
+      rloc = sub_op_locs[sub_code]
+      ou_stmts << "INSERT INTO org_units (code, name, short_name, unit_type, parent_id, location_id, sort_order, description) VALUES (" \
+                  "#{db.sql_val("SEC-OP-#{rc}-TAC")}, #{db.sql_val("Tactical Planning #{reg}")}, #{db.sql_val("Tactical #{reg}")}, " \
+                  "'SECTION', #{pid}, #{db.sql_val(rloc)}, 1, #{db.sql_val("Section Tactical Planning Region #{reg}")});"
+      ou_stmts << "INSERT INTO org_units (code, name, short_name, unit_type, parent_id, location_id, sort_order, description) VALUES (" \
+                  "#{db.sql_val("SEC-OP-#{rc}-LIC")}, #{db.sql_val("License #{reg}")}, #{db.sql_val("License #{reg}")}, " \
+                  "'SECTION', #{pid}, #{db.sql_val(rloc)}, 2, #{db.sql_val("Section License Region #{reg}")});"
+      (district_locs_by_region[reg] || []).each_with_index do |dl, idx|
+        ou_stmts << "INSERT INTO org_units (code, name, short_name, unit_type, parent_id, location_id, sort_order, description) VALUES (" \
+                    "#{db.sql_val("SEC-DP-#{dl['code']}")}, #{db.sql_val("Planning Distrik #{dl['district']}")}, #{db.sql_val("DP #{dl['district']}")}, " \
+                    "'SECTION', #{pid}, #{dl['id'].to_i}, #{idx + 3}, #{db.sql_val("Planning Distrik #{dl['district']} (#{dl['company']})")});"
+      end
+    end
+    ou_stmts << 'COMMIT;'
+    db.exec_script(ou_stmts.join("\n"))
+
+    ou_id_by_code = db.query('SELECT id, code FROM org_units').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+
+    # Batch-insert Section Head positions first (Tactical Planning Head, License Head, Planning Distrik Head)
+    head_stmts = ['BEGIN TRANSACTION;']
+    op_regions.each do |rc, reg, sub_code, _name, _short, _loc_code, _ord, _desc|
+      sup_id = sub_head_ids[rc]
+      rloc = sub_op_locs[sub_code]
+      tac_ou = ou_id_by_code["SEC-OP-#{rc}-TAC"]
+      lic_ou = ou_id_by_code["SEC-OP-#{rc}-LIC"]
+      head_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                    "#{db.sql_val("POS-OP-#{rc}-TAC-H")}, #{db.sql_val("Tactical Planning Head #{reg}")}, #{tac_ou}, 'SECTION_HEAD', 8, 9, #{sup_id}, #{db.sql_val(rloc)}, 1, 1, 1);"
+      head_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                    "#{db.sql_val("POS-OP-#{rc}-LIC-H")}, #{db.sql_val("License Head #{reg}")}, #{lic_ou}, 'SECTION_HEAD', 8, 9, #{sup_id}, #{db.sql_val(rloc)}, 1, 0, 1);"
+      (district_locs_by_region[reg] || []).each do |dl|
+        dp_ou = ou_id_by_code["SEC-DP-#{dl['code']}"]
+        head_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                      "#{db.sql_val("POS-DP-#{dl['code']}-H")}, #{db.sql_val("Planning Distrik Head #{dl['district']}")}, #{dp_ou}, 'SECTION_HEAD', 8, 9, #{sup_id}, #{dl['id'].to_i}, 1, 0, 1);"
+      end
+    end
+    head_stmts << 'COMMIT;'
+    db.exec_script(head_stmts.join("\n"))
+
+    pos_id_by_code = db.query('SELECT id, code FROM positions').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+
+    # Batch-insert Officer positions under each Section Head (Tactical Officer, License Officer, & District Operational Planning / GIS Technician / Forest Surveyor)
+    off_stmts = ['BEGIN TRANSACTION;']
+    op_regions.each do |rc, reg, sub_code, _name, _short, _loc_code, _ord, _desc|
+      rloc = sub_op_locs[sub_code]
+      tac_ou = ou_id_by_code["SEC-OP-#{rc}-TAC"]
+      lic_ou = ou_id_by_code["SEC-OP-#{rc}-LIC"]
+      tac_h  = pos_id_by_code["POS-OP-#{rc}-TAC-H"]
+      lic_h  = pos_id_by_code["POS-OP-#{rc}-LIC-H"]
+      off_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                   "#{db.sql_val("POS-OP-#{rc}-TAC-O")}, #{db.sql_val("Tactical Planning Officer #{reg}")}, #{tac_ou}, 'OFFICER', 1, 7, #{tac_h}, #{db.sql_val(rloc)}, 0, 0, 1);"
+      off_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                   "#{db.sql_val("POS-OP-#{rc}-LIC-O")}, #{db.sql_val("License Officer #{reg}")}, #{lic_ou}, 'OFFICER', 1, 7, #{lic_h}, #{db.sql_val(rloc)}, 0, 0, 1);"
+      (district_locs_by_region[reg] || []).each do |dl|
+        dp_ou = ou_id_by_code["SEC-DP-#{dl['code']}"]
+        dp_h  = pos_id_by_code["POS-DP-#{dl['code']}-H"]
+        lid   = dl['id'].to_i
+        off_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                     "#{db.sql_val("POS-DP-#{dl['code']}-OP")}, #{db.sql_val("Operational Planning #{dl['district']}")}, #{dp_ou}, 'OFFICER', 1, 7, #{dp_h}, #{lid}, 0, 0, 1);"
+        off_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                     "#{db.sql_val("POS-DP-#{dl['code']}-GIS")}, #{db.sql_val("GIS Technician #{dl['district']}")}, #{dp_ou}, 'OFFICER', 1, 7, #{dp_h}, #{lid}, 0, 0, 1);"
+        off_stmts << "INSERT INTO positions (code, title, org_unit_id, position_level, grade_min, grade_max, reports_to_position_id, location_id, is_head, is_critical, is_active) VALUES (" \
+                     "#{db.sql_val("POS-DP-#{dl['code']}-FS")}, #{db.sql_val("Forest Surveyor #{dl['district']}")}, #{dp_ou}, 'OFFICER', 1, 7, #{dp_h}, #{lid}, 0, 0, 1);"
+      end
+    end
+    # Ensure every newly inserted OP position has a FY 2026 manning_standards row (default standard_hc = 1)
+    off_stmts << "INSERT OR IGNORE INTO manning_standards (position_id, location_id, fiscal_year, standard_hc) " \
+                 "SELECT id, location_id, 2026, 1 FROM positions WHERE id NOT IN (SELECT position_id FROM manning_standards WHERE fiscal_year = 2026);"
+    off_stmts << 'COMMIT;'
+    db.exec_script(off_stmts.join("\n"))
 
     # FMIS subtree
     p_gis_s = add_pos.call('POS-FMIS-GIS-S', 'Section Head GIS & Remote Sensing', sec_fmis_gis, 'SECTION_HEAD', 8, 9, p_fms, hq, true, true, 1)
@@ -228,14 +346,14 @@ module Seed
     return if db.query_one('SELECT COUNT(*) AS c FROM users')['c'].to_i > 0
     pos_div = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DIV-01'")
     pos_op  = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-H'")
-    pos_bmh = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-BMH-S'")
+    pos_bmh = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DP-PLG-SIMPANG_TIGA-H'")
 
     defaults = [
       ['admin', 'admin123', 'Super Admin NewOrg', 'admin@planning.local', 'super_admin', nil, nil, []],
       ['hradmin', 'hradmin123', 'HR / Planning Admin', 'hr@planning.local', 'hr_admin', nil, nil, []],
       ['divhead', 'divhead123', 'Hendra Wijaya', 'hendra@planning.local', 'division_head', pos_div&.dig('id'), pos_div&.dig('org_unit_id'), []],
       ['ophead', 'ophead123', 'Rina Hartati', 'rina@planning.local', 'dept_head', pos_op&.dig('id'), pos_op&.dig('org_unit_id'), []],
-      ['bmhsec', 'bmhsec123', 'Budi Santoso', 'budi@planning.local', 'section_head', pos_bmh&.dig('id'), pos_bmh&.dig('org_unit_id'), [['Sumatra', 'Sinarmas Forestry', 'PT Bumi Mekar Hijau', 'Distrik Simpang Heran']]],
+      ['bmhsec', 'bmhsec123', 'Budi Santoso', 'budi@planning.local', 'section_head', pos_bmh&.dig('id'), pos_bmh&.dig('org_unit_id'), [['Palembang', 'Rimba', 'PT. Bumi Mekar Hijau', 'D.SIMPANG_TIGA']]],
       ['viewer', 'viewer123', 'Management Viewer', 'viewer@planning.local', 'viewer', nil, nil, []]
     ]
     defaults.each do |u, pw, name, email, role, pid, ouid, scopes|
@@ -264,11 +382,11 @@ module Seed
       ['PLN-0004', 'Siti Rahmawati', '3171045511820004', 'P', '1982-11-15', 'siti.r@planning.local', '0812-1000-0004', 'S2', 'Ekonomi Sumber Daya Hutan', '2009-09-01', 11, 'POS-STR-H', 'Band M2'],
       ['PLN-0005', 'Darmawan Putra', '3171052306800005', 'L', '1980-06-23', 'darmawan.p@planning.local', '0812-1000-0005', 'S2', 'Silvikultur', '2007-04-02', 11, 'POS-FR-H', 'Band M2'],
       ['PLN-0006', 'Maya Kusuma', '3171066709840006', 'P', '1984-09-27', 'maya.k@planning.local', '0812-1000-0006', 'S2', 'Hidrologi / Ilmu Tanah', '2011-05-12', 10, 'POS-PLM-H', 'Band M1'],
-      ['PLN-0007', 'Fajar Prasetyo', '1671011404860007', 'L', '1986-04-14', 'fajar.p@planning.local', '0812-1000-0007', 'S1', 'Kehutanan', '2012-08-01', 9, 'POS-OP-SUM-H', 'Band S3'],
-      ['PLN-0008', 'Budi Santoso', '1671022103890008', 'L', '1989-03-21', 'budi.s@planning.local', '0812-1000-0008', 'S1', 'Manajemen Hutan', '2015-02-01', 8, 'POS-OP-BMH-S', 'Band S2'],
-      ['PLN-0009', 'Riko Saputra', '1671031005950009', 'L', '1995-05-10', 'riko.s@planning.local', '0812-1000-0009', 'S1', 'Kehutanan', '2021-01-15', 6, 'POS-OP-BMH-O', 'Band O3'],
-      ['PLN-0010', 'Nadia Lestari', '1671044807960010', 'P', '1996-07-08', 'nadia.l@planning.local', '0812-1000-0010', 'S1', 'Perencanaan Wilayah', '2022-03-01', 5, 'POS-OP-BMH-O', 'Band O2'],
-      ['PLN-0011', 'Agus Setiawan', '1471010901880011', 'L', '1988-01-09', 'agus.s@planning.local', '0812-1000-0011', 'S1', 'Kehutanan', '2014-06-01', 8, 'POS-OP-RPP-S', 'Band S2'],
+      ['PLN-0007', 'Fajar Prasetyo', '1671011404860007', 'L', '1986-04-14', 'fajar.p@planning.local', '0812-1000-0007', 'S1', 'Kehutanan', '2012-08-01', 9, 'POS-OP-PLG-H', 'Band S3'],
+      ['PLN-0008', 'Budi Santoso', '1671022103890008', 'L', '1989-03-21', 'budi.s@planning.local', '0812-1000-0008', 'S1', 'Manajemen Hutan', '2015-02-01', 8, 'POS-DP-PLG-SIMPANG_TIGA-H', 'Band S2'],
+      ['PLN-0009', 'Riko Saputra', '1671031005950009', 'L', '1995-05-10', 'riko.s@planning.local', '0812-1000-0009', 'S1', 'Kehutanan', '2021-01-15', 6, 'POS-DP-PLG-SIMPANG_TIGA-OP', 'Band O3'],
+      ['PLN-0010', 'Nadia Lestari', '1671044807960010', 'P', '1996-07-08', 'nadia.l@planning.local', '0812-1000-0010', 'S1', 'Perencanaan Wilayah', '2022-03-01', 5, 'POS-DP-PLG-SIMPANG_TIGA-GIS', 'Band O2'],
+      ['PLN-0011', 'Agus Setiawan', '1471010901880011', 'L', '1988-01-09', 'agus.s@planning.local', '0812-1000-0011', 'S1', 'Kehutanan', '2014-06-01', 8, 'POS-DP-RIAU-DURI_II-H', 'Band S2'],
       ['PLN-0012', 'Dewi Anggraini', '3171075102900012', 'P', '1990-02-11', 'dewi.a@planning.local', '0812-1000-0012', 'S1', 'Geografi / Penginderaan Jauh', '2016-04-01', 9, 'POS-FMIS-GIS-S', 'Band S3'],
       ['PLN-0013', 'Kevin Pratama', '3171082808920013', 'L', '1992-08-28', 'kevin.p@planning.local', '0812-1000-0013', 'S1', 'Geodesi', '2018-09-10', 8, 'POS-FMIS-SP', 'Band SP2'],
       ['PLN-0014', 'Tari Wulandari', '3171096012970014', 'P', '1997-12-20', 'tari.w@planning.local', '0812-1000-0014', 'S1', 'Informatika', '2023-02-01', 5, 'POS-FMIS-O', 'Band O2'],
@@ -410,39 +528,39 @@ module Seed
     )
     add_acc.call(rc_plm, 'POS-PLM-H', a_div_plm, 'PLM-A1', 'Hidrologi & Kepatuhan Gambut', 'Memantau kepatuhan TMA dan merumuskan best practices tata air.', 'Laporan kepatuhan TMA bulanan 100%', 100, 1)
 
-    # 3. Cascading below OP Head -> Sub Dept Sumatra -> Section BMH -> Officer BMH
-    rc_op_sum = add_rc.call(
-      'POS-OP-SUM-H', 'APPROVED',
-      'Mengawal perencanaan operasional regional Sumatra dan memastikan konsolidasi BPC/RO semua company & distrik Sumatra.',
-      'Mereview BPC/RO distrik Sumatra sebelum naik ke Dept Head OP.',
+    # 3. Cascading below OP Head -> Sub Dept OP Region Palembang -> Section BMH -> Officer BMH
+    rc_op_plg = add_rc.call(
+      'POS-OP-PLG-H', 'APPROVED',
+      'Mengawal perencanaan operasional Region Palembang dan memastikan konsolidasi BPC/RO semua company & distrik Palembang.',
+      'Mereview BPC/RO distrik Region Palembang sebelum naik ke Dept Head OP.',
       'S1 Kehutanan; min. 6 tahun pengalaman.',
       ['Regional Planning', 'Team Coaching', 'Data Accuracy'],
-      ['Seluruh distrik Sumatra submit tepat waktu'],
-      ['Internal: District Planners Sumatra, Dept Head OP']
+      ['Seluruh distrik Region Palembang submit tepat waktu'],
+      ['Internal: District Planners Palembang, Dept Head OP']
     )
-    a_op_sum_1 = add_acc.call(rc_op_sum, 'POS-OP-SUM-H', a_op_1, 'OPSUM-A1', 'Konsolidasi BPC/RO Sumatra', 'Mengkonsolidasi dan mengevaluasi rencana tanam/panen seluruh distrik di Region Sumatra.', 'Rekap BPC/RO Sumatra tervalidasi', 100, 1)
+    a_op_sum_1 = add_acc.call(rc_op_plg, 'POS-OP-PLG-H', a_op_1, 'OPPLG-A1', 'Konsolidasi BPC/RO Palembang', 'Mengkonsolidasi dan mengevaluasi rencana tanam/panen seluruh distrik di Region Palembang.', 'Rekap BPC/RO Palembang tervalidasi', 100, 1)
 
     rc_op_bmh = add_rc.call(
-      'POS-OP-BMH-S', 'DRAFT',
-      'Memimpin penyusunan rencana operasional detail petak (planting, maintenance, harvesting) di Distrik Simpang Heran (PT BMH).',
+      'POS-DP-PLG-SIMPANG_TIGA-H', 'DRAFT',
+      'Memimpin penyusunan rencana operasional detail petak (planting, maintenance, harvesting) di Distrik D.SIMPANG_TIGA (PT. Bumi Mekar Hijau).',
       'Menyetujui PR rutin <= Rp 50 jt dan jadwal kerja tim planning distrik.',
       'S1 Kehutanan; min. 4 tahun pengalaman.',
       ['Petak Planning', 'GIS Dasar', 'Leadership'],
       ['Akurasi rencana petak BMH >= 95%', 'Closing bulanan <= H+3'],
-      ['Internal: District Manager BMH, Sub Dept Reg. Sumatra']
+      ['Internal: District Manager BMH, Sub Dept OP Region Palembang']
     )
-    a_bmh_1 = add_acc.call(rc_op_bmh, 'POS-OP-BMH-S', a_op_sum_1, 'BMH-A1', 'Rencana Petak BMH', 'Menyusun peta & jadwal operasional tahunan/bulanan seluruh kompartemen BMH.', 'Rencana petak BMH terverifikasi', 100, 1)
+    a_bmh_1 = add_acc.call(rc_op_bmh, 'POS-DP-PLG-SIMPANG_TIGA-H', a_op_sum_1, 'BMH-A1', 'Rencana Petak BMH', 'Menyusun peta & jadwal operasional tahunan/bulanan seluruh kompartemen BMH.', 'Rencana petak BMH terverifikasi', 100, 1)
 
     rc_bmh_o = add_rc.call(
-      'POS-OP-BMH-O', 'DRAFT',
-      'Membantu pengumpulan data lapangan, verifikasi peta petak, dan penyusunan laporan progres mingguan Distrik Simpang Heran.',
+      'POS-DP-PLG-SIMPANG_TIGA-OP', 'DRAFT',
+      'Membantu pengumpulan data lapangan, verifikasi peta petak, dan penyusunan laporan progres mingguan Distrik D.SIMPANG_TIGA.',
       'Tidak memiliki otoritas approval finansial.',
       'D3/S1 Kehutanan / Geografi.',
       ['Data Entry', 'GPS & Mapping', 'Reporting'],
       ['Ketepatan input data mingguan 100%'],
-      ['Internal: Section Head Planning BMH, Mandor Lapangan']
+      ['Internal: Planning Distrik Head D.SIMPANG_TIGA, Mandor Lapangan']
     )
-    add_acc.call(rc_bmh_o, 'POS-OP-BMH-O', a_bmh_1, 'BMHO-A1', 'Input & Verifikasi Data Petak', 'Melakukan pengecekan lapangan dan pembaruan data petak pada sistem.', 'Laporan progres mingguan tepat waktu', 100, 1)
+    add_acc.call(rc_bmh_o, 'POS-DP-PLG-SIMPANG_TIGA-OP', a_bmh_1, 'BMHO-A1', 'Input & Verifikasi Data Petak', 'Melakukan pengecekan lapangan dan pembaruan data petak pada sistem.', 'Laporan progres mingguan tepat waktu', 100, 1)
 
     # Submit BMH Section Head's Role Charter so the Approval Inbox has a live example immediately
     bmh_user = db.query_one("SELECT id, full_name, username, role, position_id FROM users WHERE username = 'bmhsec'")

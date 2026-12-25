@@ -25,9 +25,9 @@ module MasterData
     r_filtered = region && !region.empty? ? all.select { |r| r['region'] == region } : all
     mitras = r_filtered.map { |r| r['mitra'] }.uniq
     m_filtered = mitra && !mitra.empty? ? r_filtered.select { |r| r['mitra'] == mitra } : r_filtered
-    companies = m_filtered.map { |r| r['company'] }.uniq
+    companies = m_filtered.map { |r| r['company'] }.reject { |v| v.nil? || v.empty? || v == '-' }.uniq
     c_filtered = company && !company.empty? ? m_filtered.select { |r| r['company'] == company } : m_filtered
-    districts = c_filtered.map { |r| r['district'] }.uniq
+    districts = c_filtered.map { |r| r['district'] }.reject { |v| v.nil? || v.empty? || v == '-' }.uniq
     {
       'regions' => regions,
       'mitras' => mitras,
