@@ -135,6 +135,8 @@ window.App = {
       charter: ['Role Charter & Job Description', 'Integrasi JD cascading dari Division Head sampai bawah'],
       approval: ['Approval Inbox & Tracking', 'Persetujuan dokumen berjenjang (bawah → atas)'],
       kpi: ['KPI Management & Cascading', 'Target KPI tahunan, cascading, tracking realisasi & scorecard'],
+      budget: ['Budget Capex & Opex', 'Penyusunan pagu tahunan/bulanan, serapan real-time & import Excel/CSV'],
+      procurement: ['PR / PO & Pengajuan Khusus', 'Purchase Request sesuai budget, pengajuan khusus non/over-budget & tracking PO'],
       master: ['Master Data', 'Lokasi 4-level, Grade Band 1–20, dan Matriks Limit Approval'],
       admin: ['User & Audit Log', 'Manajemen pengguna, RBAC/scope lokasi, dan jejak audit']
     }[view] || ['Dashboard', ''];
@@ -154,6 +156,8 @@ window.App = {
       else if (view === 'charter') await CharterView.render(container);
       else if (view === 'approval') await ApprovalView.render(container);
       else if (view === 'kpi') await KpiView.render(container);
+      else if (view === 'budget') await BudgetView.render(container);
+      else if (view === 'procurement') await ProcurementView.render(container);
       else if (view === 'master') await MasterView.render(container);
       else if (view === 'admin') await AdminView.render(container);
       else await DashboardView.render(container);

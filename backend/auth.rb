@@ -7,6 +7,8 @@ module Auth
   ROLES = %w[
     super_admin
     hr_admin
+    finance
+    procurement
     division_head
     dept_head
     sub_dept_head
@@ -19,6 +21,8 @@ module Auth
   ROLE_LABELS = {
     'super_admin' => 'Super Admin',
     'hr_admin' => 'HR / Planning Admin',
+    'finance' => 'Finance Controller',
+    'procurement' => 'Procurement Officer',
     'division_head' => 'Division Head',
     'dept_head' => 'Department Head',
     'sub_dept_head' => 'Sub Department Head',
@@ -30,15 +34,18 @@ module Auth
 
   PERMISSIONS = {
     manage_users: %w[super_admin],
-    manage_master: %w[super_admin hr_admin],
+    manage_master: %w[super_admin hr_admin finance],
     manage_profile: %w[super_admin hr_admin division_head],
     manage_org: %w[super_admin hr_admin],
     manage_manpower: %w[super_admin hr_admin],
     view_sensitive_hr: %w[super_admin hr_admin],
-    view_audit: %w[super_admin hr_admin division_head],
+    view_audit: %w[super_admin hr_admin division_head finance],
     manage_charter: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head],
     manage_kpi: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head],
-    input_kpi_actual: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head officer specialist]
+    input_kpi_actual: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head officer specialist],
+    manage_budget: %w[super_admin finance division_head dept_head sub_dept_head section_head],
+    create_pr: %w[super_admin finance procurement division_head dept_head sub_dept_head section_head officer specialist],
+    manage_po: %w[super_admin procurement finance]
   }.freeze
 
   def self.hash_password(password, salt)

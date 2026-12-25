@@ -23,6 +23,8 @@ require 'workflow'
 require 'role_charter'
 require 'kpi'
 require 'manning_calc'
+require 'budget'
+require 'procurement'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -764,6 +766,127 @@ handler = proc do |req, res|
         next unless require_perm(user, :input_kpi_actual, res)
         d = read_json(req)
         next json_res(res, 200, Kpi.submit_actual_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      # --- M6: Budget Capex / Opex ---
+      if path == '/api/budget/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_budget_neworg.csv"'
+        res.body = "code,budget_type,org_unit_code,location_code,coa_code,category,title,annual_budget,m01,m02,m03,m04,m05,m06,m07,m08,m09,m10,m11,m12,description\n" \
+                   "BDG-2026-OP-010,OPEX,DEPT-OP,PLG-SIMPANG_TIGA,5101-SURV,Survei & Pemetaan,Contoh Biaya Survei Lapangan,120000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,10000000,Rencana bulanan rata\n" \
+                   "BDG-2026-FMIS-010,CAPEX,DEPT-FMIS,HQ-JKT,1503-SRV,Hardware GIS/GPS/Drone,Contoh Pengadaan Laptop GIS,200000000,,,,,,,,,,,,,Isi annual_budget saja bila ingin dibagi rata 12 bulan\n"
+        next
+      end
+
+      if path == '/api/budget/export.csv' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = "attachment; filename=\"budget_neworg_#{fy}.csv\""
+        res.body = Budget.export_csv(
+          db, user: user, fiscal_year: fy,
+          budget_type: q['budget_type'], org_unit_id: q['org_unit_id'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          status: q['status'], q: q['q']
+        )
+        next
+      end
+
+      if path == '/api/budget/lines' && method == 'GET'
+        next json_res(res, 200, Budget.list_lines(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          budget_type: q['budget_type'], org_unit_id: q['org_unit_id'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'],
+          status: q['status'], q: q['q']
+        ))
+      end
+
+      if path == '/api/budget/lines' && method == 'POST'
+        next unless require_perm(user, :manage_budget, res)
+        next json_res(res, 201, { 'item' => Budget.create_line(db, read_json(req), actor: user) })
+      end
+
+      if path == '/api/budget/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_budget, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Budget.preview_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/budget/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_budget, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Budget.commit_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/budget/lines/(\d+)/monthly\z})) && method == 'POST'
+        next unless require_perm(user, :manage_budget, res)
+        d = read_json(req)
+        next json_res(res, 200, Budget.save_monthly(db, m[1].to_i, d['months'], actor: user))
+      end
+
+      if (m = path.match(%r{\A/api/budget/lines/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_budget, res)
+        d = read_json(req)
+        next json_res(res, 200, Budget.submit_for_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if (m = path.match(%r{\A/api/budget/lines/(\d+)\z}))
+        bid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_budget, res)
+          next json_res(res, 200, { 'item' => Budget.update_line(db, bid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_budget, res)
+          next json_res(res, 200, Budget.delete_line(db, bid, actor: user))
+        end
+      end
+
+      # --- M7: Purchase Requests, Pengajuan Khusus & Purchase Orders ---
+      if path == '/api/procurement/prs' && method == 'GET'
+        items = Procurement.list_prs(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          pr_type: q['pr_type'], status: q['status'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'], q: q['q']
+        )
+        next json_res(res, 200, { 'items' => items })
+      end
+
+      if path == '/api/procurement/prs' && method == 'POST'
+        next unless require_perm(user, :create_pr, res)
+        next json_res(res, 201, Procurement.create_pr(db, read_json(req), user: user))
+      end
+
+      if (m = path.match(%r{\A/api/procurement/prs/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :create_pr, res)
+        d = read_json(req)
+        next json_res(res, 200, Procurement.submit_pr(db, m[1].to_i, actor: user, comment: d['comment'], special_justification: d['special_justification']))
+      end
+
+      if (m = path.match(%r{\A/api/procurement/prs/(\d+)/create-po\z})) && method == 'POST'
+        next unless require_perm(user, :manage_po, res)
+        next json_res(res, 201, { 'item' => Procurement.create_po_from_pr(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/procurement/prs/(\d+)\z}))
+        prid = m[1].to_i
+        if method == 'GET'
+          next json_res(res, 200, { 'item' => Procurement.get_pr(db, prid) })
+        elsif method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :create_pr, res)
+          next json_res(res, 200, Procurement.update_pr(db, prid, read_json(req), user: user))
+        end
+      end
+
+      if path == '/api/procurement/pos' && method == 'GET'
+        next json_res(res, 200, { 'items' => Procurement.list_pos(db, user: user, status: q['status'], q: q['q']) })
+      end
+
+      if (m = path.match(%r{\A/api/procurement/pos/(\d+)/status\z})) && method == 'POST'
+        next unless require_perm(user, :manage_po, res)
+        next json_res(res, 200, { 'item' => Procurement.update_po_status(db, m[1].to_i, read_json(req), actor: user) })
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })

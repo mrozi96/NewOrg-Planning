@@ -532,3 +532,107 @@ CREATE INDEX IF NOT EXISTS idx_mandah_sites_loc ON location_mandah_sites(locatio
 CREATE INDEX IF NOT EXISTS idx_wla_tasks_norm ON manning_wla_tasks(norm_id);
 CREATE INDEX IF NOT EXISTS idx_sim_lines_sim ON manning_sim_lines(simulation_id);
 
+-- =============================================================================
+-- Fase 4: M6 Budget Capex/Opex + M7 PR/PO & Pengajuan Khusus
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS budget_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  budget_type TEXT NOT NULL CHECK (budget_type IN ('OPEX', 'CAPEX')),
+  org_unit_id INTEGER NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  coa_code TEXT,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  annual_budget REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  created_by TEXT,
+  updated_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS budget_monthly (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  budget_line_id INTEGER NOT NULL REFERENCES budget_lines(id) ON DELETE CASCADE,
+  month_no INTEGER NOT NULL CHECK (month_no BETWEEN 1 AND 12),
+  plan_amount REAL NOT NULL DEFAULT 0,
+  actual_direct REAL NOT NULL DEFAULT 0,
+  notes TEXT,
+  UNIQUE (budget_line_id, month_no)
+);
+
+CREATE TABLE IF NOT EXISTS purchase_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pr_no TEXT NOT NULL UNIQUE,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  pr_type TEXT NOT NULL DEFAULT 'PR_BUDGETED' CHECK (pr_type IN ('PR_BUDGETED', 'PR_SPECIAL')),
+  budget_line_id INTEGER REFERENCES budget_lines(id) ON DELETE SET NULL,
+  org_unit_id INTEGER NOT NULL REFERENCES org_units(id) ON DELETE RESTRICT,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  requester_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  requester_position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  needed_date TEXT,
+  total_amount REAL NOT NULL DEFAULT 0,
+  budget_available_at_submit REAL,
+  over_budget_amount REAL NOT NULL DEFAULT 0,
+  special_justification TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED', 'PO_CREATED', 'CLOSED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  created_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS pr_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pr_id INTEGER NOT NULL REFERENCES purchase_requests(id) ON DELETE CASCADE,
+  line_no INTEGER NOT NULL DEFAULT 1,
+  item_name TEXT NOT NULL,
+  specification TEXT,
+  qty REAL NOT NULL DEFAULT 1,
+  unit TEXT NOT NULL DEFAULT 'Unit',
+  unit_price REAL NOT NULL DEFAULT 0,
+  subtotal REAL NOT NULL DEFAULT 0,
+  is_capex INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS purchase_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  po_no TEXT NOT NULL UNIQUE,
+  pr_id INTEGER NOT NULL REFERENCES purchase_requests(id) ON DELETE RESTRICT,
+  budget_line_id INTEGER REFERENCES budget_lines(id) ON DELETE SET NULL,
+  vendor_name TEXT NOT NULL,
+  vendor_contact TEXT,
+  po_date TEXT NOT NULL,
+  expected_delivery_date TEXT,
+  received_date TEXT,
+  po_amount REAL NOT NULL DEFAULT 0,
+  received_amount REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'PARTIAL_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED')),
+  gr_notes TEXT,
+  created_by TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_fy_ou ON budget_lines(fiscal_year, org_unit_id);
+CREATE INDEX IF NOT EXISTS idx_budget_loc ON budget_lines(location_id);
+CREATE INDEX IF NOT EXISTS idx_budget_monthly_line ON budget_monthly(budget_line_id, month_no);
+CREATE INDEX IF NOT EXISTS idx_pr_budget ON purchase_requests(budget_line_id, status);
+CREATE INDEX IF NOT EXISTS idx_pr_fy_type ON purchase_requests(fiscal_year, pr_type, status);
+CREATE INDEX IF NOT EXISTS idx_po_pr ON purchase_orders(pr_id);
+CREATE INDEX IF NOT EXISTS idx_po_budget ON purchase_orders(budget_line_id, status);
+
+

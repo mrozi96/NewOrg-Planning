@@ -18,6 +18,7 @@ module Seed
     seed_role_charters(db)
     seed_kpis(db)
     seed_manning_calculator(db)
+    seed_budget_and_procurement(db)
   end
 
   IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
@@ -359,31 +360,45 @@ module Seed
   end
 
   def self.seed_users(db)
-    return if db.query_one('SELECT COUNT(*) AS c FROM users')['c'].to_i > 0
-    pos_div = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DIV-01'")
-    pos_op  = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-H'")
-    pos_bmh = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DP-PLG-SIMPANG_TIGA-H'")
+    if db.query_one('SELECT COUNT(*) AS c FROM users')['c'].to_i == 0
+      pos_div = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DIV-01'")
+      pos_op  = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-OP-H'")
+      pos_bmh = db.query_one("SELECT id, org_unit_id FROM positions WHERE code = 'POS-DP-PLG-SIMPANG_TIGA-H'")
 
-    defaults = [
-      ['admin', 'admin123', 'Super Admin NewOrg', 'admin@planning.local', 'super_admin', nil, nil, []],
-      ['hradmin', 'hradmin123', 'HR / Planning Admin', 'hr@planning.local', 'hr_admin', nil, nil, []],
-      ['divhead', 'divhead123', 'Hendra Wijaya', 'hendra@planning.local', 'division_head', pos_div&.dig('id'), pos_div&.dig('org_unit_id'), []],
-      ['ophead', 'ophead123', 'Rina Hartati', 'rina@planning.local', 'dept_head', pos_op&.dig('id'), pos_op&.dig('org_unit_id'), []],
-      ['bmhsec', 'bmhsec123', 'Budi Santoso', 'budi@planning.local', 'section_head', pos_bmh&.dig('id'), pos_bmh&.dig('org_unit_id'), [['Palembang', 'Rimba', 'PT. Bumi Mekar Hijau', 'D.SIMPANG_TIGA']]],
-      ['viewer', 'viewer123', 'Management Viewer', 'viewer@planning.local', 'viewer', nil, nil, []]
-    ]
-    defaults.each do |u, pw, name, email, role, pid, ouid, scopes|
-      salt = SecureRandom.hex(8)
-      uid = db.insert('users', {
-        username: u, password_hash: Auth.hash_password(pw, salt), salt: salt,
-        full_name: name, email: email, role: role,
-        position_id: pid, org_unit_id: ouid, is_active: 1
-      })
-      scopes.each do |reg, mitra, comp, dist|
-        db.insert('user_scopes', {
-          user_id: uid, region: reg, mitra: mitra, company: comp, district: dist
+      defaults = [
+        ['admin', 'admin123', 'Super Admin NewOrg', 'admin@planning.local', 'super_admin', nil, nil, []],
+        ['hradmin', 'hradmin123', 'HR / Planning Admin', 'hr@planning.local', 'hr_admin', nil, nil, []],
+        ['divhead', 'divhead123', 'Hendra Wijaya', 'hendra@planning.local', 'division_head', pos_div&.dig('id'), pos_div&.dig('org_unit_id'), []],
+        ['ophead', 'ophead123', 'Rina Hartati', 'rina@planning.local', 'dept_head', pos_op&.dig('id'), pos_op&.dig('org_unit_id'), []],
+        ['bmhsec', 'bmhsec123', 'Budi Santoso', 'budi@planning.local', 'section_head', pos_bmh&.dig('id'), pos_bmh&.dig('org_unit_id'), [['Palembang', 'Rimba', 'PT. Bumi Mekar Hijau', 'D.SIMPANG_TIGA']]],
+        ['viewer', 'viewer123', 'Management Viewer', 'viewer@planning.local', 'viewer', nil, nil, []]
+      ]
+      defaults.each do |u, pw, name, email, role, pid, ouid, scopes|
+        salt = SecureRandom.hex(8)
+        uid = db.insert('users', {
+          username: u, password_hash: Auth.hash_password(pw, salt), salt: salt,
+          full_name: name, email: email, role: role,
+          position_id: pid, org_unit_id: ouid, is_active: 1
         })
+        scopes.each do |reg, mitra, comp, dist|
+          db.insert('user_scopes', {
+            user_id: uid, region: reg, mitra: mitra, company: comp, district: dist
+          })
+        end
       end
+    end
+
+    # Ensure Finance & Procurement demo accounts exist (even on existing DBs)
+    [
+      ['finance', 'finance123', 'Ratna Dewi (Finance)', 'finance@planning.local', 'finance'],
+      ['proc', 'proc123', 'Hadi Santoso (Procurement)', 'proc@planning.local', 'procurement']
+    ].each do |u, pw, name, email, role|
+      next if db.query_one('SELECT id FROM users WHERE username = ?', [u])
+      salt = SecureRandom.hex(8)
+      db.insert('users', {
+        username: u, password_hash: Auth.hash_password(pw, salt), salt: salt,
+        full_name: name, email: email, role: role, is_active: 1
+      })
     end
   end
 
@@ -827,5 +842,98 @@ module Seed
         end
       end
     end
+  end
+
+  def self.seed_budget_and_procurement(db)
+    return if db.query_one('SELECT COUNT(*) AS c FROM budget_lines')['c'].to_i > 0
+
+    ou_map = db.query('SELECT id, code FROM org_units').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    loc_map = db.query('SELECT id, code FROM locations').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    now_s = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
+
+    lines = [
+      ['BDG-2026-OP-001', 'OPEX', 'DEPT-OP', 'PLG-SIMPANG_TIGA', '5101-SURV', 'Survei & Pemetaan', 'Operasional Survei & Mandah Distrik D.SIMPANG_TIGA', 480_000_000, 'APPROVED'],
+      ['BDG-2026-OP-002', 'CAPEX', 'DEPT-OP', 'PLG-SIMPANG_TIGA', '1502-GPS', 'Hardware GIS/GPS/Drone', 'Pengadaan GPS Geodetik RTK & Drone Pemetaan BMH', 360_000_000, 'APPROVED'],
+      ['BDG-2026-OP-003', 'OPEX', 'SUB-OP-RIAU', 'RIAU-DURI_II', '5101-SURV', 'Survei & Pemetaan', 'Operasional Mikroplanning & Guide Pancang Riau', 420_000_000, 'APPROVED'],
+      ['BDG-2026-FMIS-001', 'OPEX', 'DEPT-FMIS', 'HQ-JKT', '5201-LIC', 'Lisensi FMIS/Software', 'Langganan Lisensi GIS Enterprise, Cloud Server & Citra Satelit', 850_000_000, 'APPROVED'],
+      ['BDG-2026-FMIS-002', 'CAPEX', 'DEPT-FMIS', 'HQ-JKT', '1503-SRV', 'Hardware GIS/GPS/Drone', 'Upgrade Workstation GIS & Server Spasial HQ', 520_000_000, 'APPROVED'],
+      ['BDG-2026-STR-001', 'OPEX', 'DEPT-STR', 'HQ-JKT', '5301-MOD', 'Konsultansi & Modeling', 'Pembaruan Software Optimasi Wood Supply 10Y & Audit RKU', 300_000_000, 'APPROVED'],
+      ['BDG-2026-FR-001', 'OPEX', 'DEPT-FR', 'HQ-JKT', '5401-PSP', 'Inventarisasi & PSP', 'Pengukuran Plot Sampling Permanen (PSP) & Biometrika', 390_000_000, 'APPROVED'],
+      ['BDG-2026-PLM-001', 'CAPEX', 'DEPT-PLM', 'PLG-SIMPANG_TIGA', '1504-TMA', 'Monitoring TMA Gambut', 'Pengadaan Sensor Logger TMA Otomatis & Papan Skala', 280_000_000, 'APPROVED'],
+      ['BDG-2026-PLM-002', 'OPEX', 'DEPT-PLM', 'PLG-SIMPANG_TIGA', '5501-PEAT', 'Monitoring TMA Gambut', 'Biaya Kalibrasi & Pemeliharaan Titik TMA Gambut', 180_000_000, 'DRAFT']
+    ]
+
+    bdg_ids = {}
+    lines.each do |code, btype, ouc, locc, coa, cat, title, amt, st|
+      ou_id = ou_map[ouc] || ou_map['DIV-PLN']
+      loc_id = loc_map[locc] || loc_map['HQ-JKT']
+      bid = db.insert('budget_lines', {
+        code: code, fiscal_year: 2026, budget_type: btype, org_unit_id: ou_id, location_id: loc_id,
+        coa_code: coa, category: cat, title: title, annual_budget: amt, status: st,
+        created_by: 'system', updated_by: 'system',
+        approved_by: st == 'APPROVED' ? 'Hendra Wijaya' : nil,
+        approved_at: st == 'APPROVED' ? now_s : nil
+      })
+      bdg_ids[code] = bid
+      # Distribute evenly across 12 months
+      per_mo = (amt / 12.0).round(0)
+      (1..12).each do |m|
+        val = m == 12 ? (amt - per_mo * 11) : per_mo
+        db.insert('budget_monthly', { budget_line_id: bid, month_no: m, plan_amount: val, actual_direct: 0 })
+      end
+    end
+
+    # Seed sample PRs & PO
+    bmh_u = db.query_one("SELECT id, position_id FROM users WHERE username = 'bmhsec'")
+    op_u  = db.query_one("SELECT id, position_id FROM users WHERE username = 'ophead'")
+
+    # 1. Approved Budgeted PR + Received PO (shows Actual realization on BDG-2026-OP-002)
+    pr1 = db.insert('purchase_requests', {
+      pr_no: 'PR-2026-0001', fiscal_year: 2026, pr_type: 'PR_BUDGETED',
+      budget_line_id: bdg_ids['BDG-2026-OP-002'], org_unit_id: ou_map['DEPT-OP'] || ou_map['DIV-PLN'],
+      location_id: loc_map['PLG-SIMPANG_TIGA'], requester_user_id: bmh_u&.dig('id'), requester_position_id: bmh_u&.dig('position_id'),
+      title: 'Pembelian 2 Unit GPS Geodetik RTK untuk Tim Surveyor BMH',
+      description: 'Penggantian GPS lama untuk akurasi mikroplanning & batas petak.',
+      needed_date: '2026-02-15', total_amount: 145_000_000, budget_available_at_submit: 360_000_000,
+      over_budget_amount: 0, status: 'PO_CREATED', created_by: 'bmhsec',
+      approved_by: 'Ratna Dewi (Finance)', approved_at: now_s
+    })
+    db.insert('pr_items', { pr_id: pr1, line_no: 1, item_name: 'GPS Geodetik RTK Dual Frequency + Pole', specification: 'Akurasi RTK < 2cm, IP67', qty: 2, unit: 'Unit', unit_price: 72_500_000, subtotal: 145_000_000, is_capex: 1 })
+    db.insert('purchase_orders', {
+      po_no: 'PO-2026-0001', pr_id: pr1, budget_line_id: bdg_ids['BDG-2026-OP-002'],
+      vendor_name: 'PT. Geomatika Nusantara', vendor_contact: 'sales@geomatika.id',
+      po_date: '2026-02-01', expected_delivery_date: '2026-02-14', received_date: '2026-02-12',
+      po_amount: 145_000_000, received_amount: 145_000_000, status: 'RECEIVED',
+      gr_notes: '2 unit diterima lengkap & sudah kalibrasi di Distrik D.SIMPANG_TIGA.',
+      created_by: 'proc', updated_by: 'proc'
+    })
+
+    # 2. Approved Budgeted PR (Committed, ready to issue PO)
+    pr2 = db.insert('purchase_requests', {
+      pr_no: 'PR-2026-0002', fiscal_year: 2026, pr_type: 'PR_BUDGETED',
+      budget_line_id: bdg_ids['BDG-2026-OP-001'], org_unit_id: ou_map['DEPT-OP'] || ou_map['DIV-PLN'],
+      location_id: loc_map['PLG-SIMPANG_TIGA'], requester_user_id: bmh_u&.dig('id'), requester_position_id: bmh_u&.dig('position_id'),
+      title: 'Sewa Speedboat & Perlengkapan Camp Mandah Q1',
+      description: 'Dukungan logistik 2 camp mandah surveyor Air Sugihan & Sungai Lumpur.',
+      needed_date: '2026-03-01', total_amount: 42_000_000, budget_available_at_submit: 480_000_000,
+      over_budget_amount: 0, status: 'APPROVED', created_by: 'bmhsec',
+      approved_by: 'Hadi Santoso (Procurement)', approved_at: now_s
+    })
+    db.insert('pr_items', { pr_id: pr2, line_no: 1, item_name: 'Sewa Speedboat Operasional Mandah', specification: '40 PK + BBM 3 bulan', qty: 3, unit: 'Bulan', unit_price: 11_000_000, subtotal: 33_000_000, is_capex: 0 })
+    db.insert('pr_items', { pr_id: pr2, line_no: 2, item_name: 'Tenda & Perlengkapan Lapangan Surveyor', specification: 'Tahan hujan kelas HTI', qty: 2, unit: 'Set', unit_price: 4_500_000, subtotal: 9_000_000, is_capex: 0 })
+
+    # 3. Pengajuan Khusus (Non-Budget) in DRAFT ready for demo/submission
+    pr3 = db.insert('purchase_requests', {
+      pr_no: 'PR-2026-0003', fiscal_year: 2026, pr_type: 'PR_SPECIAL',
+      budget_line_id: nil, org_unit_id: ou_map['DEPT-OP'] || ou_map['DIV-PLN'],
+      location_id: loc_map['PLG-SIMPANG_TIGA'], requester_user_id: op_u&.dig('id'), requester_position_id: op_u&.dig('position_id'),
+      title: 'Pengadaan Darurat Drone LiDAR Pemetaan Ulang Area Terdampak Banjir',
+      description: 'Diperlukan pemetaan cepat 3.500 Ha terdampak genangan untuk revisi RO Q2.',
+      needed_date: '2026-03-20', total_amount: 165_000_000, budget_available_at_submit: 0,
+      over_budget_amount: 165_000_000,
+      special_justification: 'Kejadian luar biasa banjir musiman mengubah akses jalan sarad; tidak tercantum di RKA awal 2026 dan mendesak untuk menjaga pasokan kayu Q2.',
+      status: 'DRAFT', created_by: 'ophead'
+    })
+    db.insert('pr_items', { pr_id: pr3, line_no: 1, item_name: 'Jasa / Unit Drone Pemetaan RGB + LiDAR Ringan', specification: 'Coverage 3.500 Ha + orthomosaic', qty: 1, unit: 'Paket', unit_price: 165_000_000, subtotal: 165_000_000, is_capex: 1 })
   end
 end
