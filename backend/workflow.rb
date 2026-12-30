@@ -298,6 +298,14 @@ module Workflow
       db.update('budget_lines', entity_id, updates)
     when 'purchase_request'
       db.update('purchase_requests', entity_id, updates)
+    when 'asset_transfer'
+      db.update('asset_transfers', entity_id, updates)
+      if new_status == 'APPROVED' && defined?(Asset)
+        Asset.apply_approved_transfer(db, entity_id, actor_name: actor_name)
+      elsif %w[REJECTED REVISION].include?(new_status)
+        tr = db.query_one('SELECT asset_id FROM asset_transfers WHERE id = ?', [entity_id])
+        db.update('assets', tr['asset_id'], { status: 'ACTIVE', updated_at: now_s }) if tr
+      end
     end
   end
 

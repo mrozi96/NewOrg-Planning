@@ -8,6 +8,7 @@ window.MasterView = {
         <button class="tab-btn ${this.tab === 'locations' ? 'active' : ''}" data-tab="locations">Lokasi 4-Level</button>
         <button class="tab-btn ${this.tab === 'grades' ? 'active' : ''}" data-tab="grades">Grade Band (1–20)</button>
         <button class="tab-btn ${this.tab === 'approval' ? 'active' : ''}" data-tab="approval">Matriks Limit Approval</button>
+        <button class="tab-btn ${this.tab === 'asset_categories' ? 'active' : ''}" data-tab="asset_categories">Kategori Aset</button>
       </div>
       <div id="master-body"></div>
     `;
@@ -19,6 +20,7 @@ window.MasterView = {
     const canEdit = App.can('manage_master');
     if (this.tab === 'locations') await this.renderLocations(body, canEdit);
     else if (this.tab === 'grades') await this.renderGrades(body, canEdit);
+    else if (this.tab === 'asset_categories') await this.renderAssetCategories(body, canEdit);
     else await this.renderApproval(body, canEdit);
   },
 
@@ -285,6 +287,110 @@ window.MasterView = {
         App.closeModal();
         API.toast('Matriks limit approval disimpan.');
         this.renderApproval(body, canEdit);
+      } catch (err) { API.toast(err.message, 'error'); }
+    });
+  },
+
+  async renderAssetCategories(body, canEdit) {
+    const res = await API.get('/api/asset-categories?include_inactive=1');
+    const items = res.items || [];
+    body.innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Master Kategori Aset Planning (Dinamis)</h3>
+            <div class="muted" style="font-size:12px">Kelola kategori aset, prefix kode otomatis, umur ekonomis default, dan interval kalibrasi berkala.</div>
+          </div>
+          ${canEdit ? '<button class="btn btn-primary btn-sm" id="btn-ac-add">+ Tambah Kategori</button>' : ''}
+        </div>
+        <div class="table-wrap"><table>
+          <thead>
+            <tr>
+              <th>Kode</th><th>Nama Kategori</th><th>Prefix</th><th class="num">Umur (Thn)</th>
+              <th>Wajib Kalibrasi</th><th class="num">Interval (Bln)</th><th class="num">Jml Aset</th><th>Status</th>${canEdit ? '<th></th>' : ''}
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((c) => `
+              <tr>
+                <td class="mono"><strong>${API.esc(c.code)}</strong></td>
+                <td><strong>${API.esc(c.name)}</strong><div class="muted" style="font-size:11px">${API.esc(c.notes || '')}</div></td>
+                <td class="mono">${API.esc(c.code_prefix)}</td>
+                <td class="num">${c.default_useful_life_yr}</td>
+                <td>${c.requires_calibration ? '<span class="badge badge-amber">Ya</span>' : '<span class="badge badge-gray">Tidak</span>'}</td>
+                <td class="num">${c.requires_calibration ? c.default_calibration_months : '—'}</td>
+                <td class="num">${c.asset_count || 0}</td>
+                <td><span class="badge ${c.is_active ? 'badge-green' : 'badge-gray'}">${c.is_active ? 'AKTIF' : 'NONAKTIF'}</span></td>
+                ${canEdit ? `<td><button class="btn btn-secondary btn-sm" data-edit-ac="${c.id}">Edit</button></td>` : ''}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>
+      </div>
+    `;
+    const addBtn = document.getElementById('btn-ac-add');
+    if (addBtn) addBtn.addEventListener('click', () => this.openAssetCategoryModal(null, body, canEdit));
+    body.querySelectorAll('[data-edit-ac]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const c = items.find((x) => x.id === Number(b.dataset.editAc));
+        this.openAssetCategoryModal(c, body, canEdit);
+      });
+    });
+  },
+
+  openAssetCategoryModal(c, body, canEdit) {
+    const isEdit = !!c;
+    App.openModal(isEdit ? `Edit Kategori ${c.code}` : 'Tambah Kategori Aset Baru', `
+      <form id="ac-form" class="form-grid">
+        <label><span>Kode Kategori (unik)</span><input name="code" value="${API.esc(c?.code || '')}" required placeholder="RADAR_SOIL"></label>
+        <label><span>Prefix Kode Aset (3 huruf)</span><input name="code_prefix" value="${API.esc(c?.code_prefix || '')}" required placeholder="RDR"></label>
+        <label class="full"><span>Nama Kategori Aset</span><input name="name" value="${API.esc(c?.name || '')}" required placeholder="Ground Penetrating Radar / Alat Tanah"></label>
+        <label><span>Umur Ekonomis Default (Thn)</span><input name="default_useful_life_yr" type="number" min="1" value="${c?.default_useful_life_yr ?? 5}"></label>
+        <label><span>Urutan Tampil</span><input name="sort_order" type="number" value="${c?.sort_order ?? 50}"></label>
+        <label><span><input type="checkbox" name="requires_calibration" ${c?.requires_calibration ? 'checked' : ''} style="width:auto"> Wajib Kalibrasi Berkala</span>
+          <input name="default_calibration_months" type="number" min="1" value="${c?.default_calibration_months ?? 12}" placeholder="Interval bulan">
+        </label>
+        ${isEdit ? `<label><span>Status</span><select name="is_active"><option value="1" ${c.is_active ? 'selected' : ''}>AKTIF</option><option value="0" ${!c.is_active ? 'selected' : ''}>NONAKTIF</option></select></label>` : '<div></div>'}
+        <label class="full"><span>Catatan</span><textarea name="notes" rows="2">${API.esc(c?.notes || '')}</textarea></label>
+      </form>
+    `, `
+      ${isEdit && (c.asset_count || 0) === 0 ? '<button class="btn btn-danger" id="btn-ac-del" style="margin-right:auto">Hapus</button>' : ''}
+      <button class="btn btn-secondary" onclick="App.closeModal()">Batal</button>
+      <button class="btn btn-primary" id="btn-ac-save">Simpan Kategori</button>
+    `);
+
+    const delBtn = document.getElementById('btn-ac-del');
+    if (delBtn) {
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Hapus kategori ${c.code}?`)) return;
+        try {
+          await API.del(`/api/asset-categories/${c.id}`);
+          App.closeModal();
+          API.toast('Kategori aset dihapus.');
+          this.renderAssetCategories(body, canEdit);
+        } catch (err) { API.toast(err.message, 'error'); }
+      });
+    }
+
+    document.getElementById('btn-ac-save').addEventListener('click', async () => {
+      const f = document.getElementById('ac-form');
+      const payload = {
+        code: f.code.value,
+        name: f.name.value,
+        code_prefix: f.code_prefix.value,
+        default_useful_life_yr: Number(f.default_useful_life_yr.value || 5),
+        requires_calibration: f.requires_calibration.checked,
+        default_calibration_months: Number(f.default_calibration_months.value || 12),
+        sort_order: Number(f.sort_order.value || 50),
+        notes: f.notes.value
+      };
+      if (isEdit && f.is_active) payload.is_active = f.is_active.value === '1';
+      try {
+        if (isEdit) await API.put(`/api/asset-categories/${c.id}`, payload);
+        else await API.post('/api/asset-categories', payload);
+        App.closeModal();
+        API.toast('Kategori aset disimpan.');
+        this.renderAssetCategories(body, canEdit);
       } catch (err) { API.toast(err.message, 'error'); }
     });
   }

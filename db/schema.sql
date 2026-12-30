@@ -635,4 +635,93 @@ CREATE INDEX IF NOT EXISTS idx_pr_fy_type ON purchase_requests(fiscal_year, pr_t
 CREATE INDEX IF NOT EXISTS idx_po_pr ON purchase_orders(pr_id);
 CREATE INDEX IF NOT EXISTS idx_po_budget ON purchase_orders(budget_line_id, status);
 
+-- =============================================================================
+-- Fase 5: M8 Monitoring Aset Planning (Master Kategori, Register, Kalibrasi, Mutasi)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS asset_categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  code_prefix TEXT NOT NULL DEFAULT 'AST',
+  default_useful_life_yr INTEGER NOT NULL DEFAULT 5,
+  requires_calibration INTEGER NOT NULL DEFAULT 0,
+  default_calibration_months INTEGER NOT NULL DEFAULT 12,
+  sort_order INTEGER NOT NULL DEFAULT 50,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  category_id INTEGER NOT NULL REFERENCES asset_categories(id) ON DELETE RESTRICT,
+  brand_model TEXT,
+  serial_no TEXT,
+  acquisition_date TEXT,
+  acquisition_cost REAL NOT NULL DEFAULT 0,
+  useful_life_yr INTEGER NOT NULL DEFAULT 5,
+  org_unit_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  pic_employee_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+  po_id INTEGER REFERENCES purchase_orders(id) ON DELETE SET NULL,
+  condition TEXT NOT NULL DEFAULT 'GOOD' CHECK (condition IN ('GOOD', 'MINOR_DAMAGE', 'MAJOR_DAMAGE', 'LOST', 'DISPOSED')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'IN_MAINTENANCE', 'IDLE', 'IN_TRANSFER', 'DISPOSED')),
+  last_calibration_date TEXT,
+  next_calibration_date TEXT,
+  notes TEXT,
+  created_by TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS asset_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  log_type TEXT NOT NULL CHECK (log_type IN ('CALIBRATION', 'MAINTENANCE', 'AUDIT', 'TRANSFER', 'NOTE')),
+  log_date TEXT NOT NULL,
+  vendor_or_pic TEXT,
+  cost REAL NOT NULL DEFAULT 0,
+  condition_after TEXT,
+  next_calibration_date TEXT,
+  notes TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS asset_transfers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  transfer_no TEXT NOT NULL UNIQUE,
+  asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  transfer_type TEXT NOT NULL DEFAULT 'TRANSFER' CHECK (transfer_type IN ('TRANSFER', 'DISPOSAL', 'WRITE_OFF')),
+  from_location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  to_location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  from_org_unit_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  to_org_unit_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+  from_pic_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+  to_pic_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  created_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  executed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_assets_cat ON assets(category_id);
+CREATE INDEX IF NOT EXISTS idx_assets_loc ON assets(location_id);
+CREATE INDEX IF NOT EXISTS idx_assets_po ON assets(po_id);
+CREATE INDEX IF NOT EXISTS idx_assets_calib ON assets(next_calibration_date);
+CREATE INDEX IF NOT EXISTS idx_asset_logs_asset ON asset_logs(asset_id, log_date DESC);
+CREATE INDEX IF NOT EXISTS idx_asset_transfers_asset ON asset_transfers(asset_id, status);
+
+
 

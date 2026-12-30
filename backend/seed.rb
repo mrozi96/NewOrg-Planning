@@ -19,6 +19,7 @@ module Seed
     seed_kpis(db)
     seed_manning_calculator(db)
     seed_budget_and_procurement(db)
+    seed_assets(db)
   end
 
   IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
@@ -935,5 +936,66 @@ module Seed
       status: 'DRAFT', created_by: 'ophead'
     })
     db.insert('pr_items', { pr_id: pr3, line_no: 1, item_name: 'Jasa / Unit Drone Pemetaan RGB + LiDAR Ringan', specification: 'Coverage 3.500 Ha + orthomosaic', qty: 1, unit: 'Paket', unit_price: 165_000_000, subtotal: 165_000_000, is_capex: 1 })
+  end
+
+  def self.seed_assets(db)
+    # 1. Seed Master Asset Categories (editable in Master Data, zero hardcoding)
+    if db.query_one('SELECT COUNT(*) AS c FROM asset_categories')['c'].to_i == 0
+      cats = [
+        ['GPS_RTK',          'GPS Geodetik / RTK & Handheld',    'GPS', 5, 1, 12, 10, 'Perangkat navigasi & pemetaan presisi untuk surveyor'],
+        ['DRONE_UAV',        'Drone Pemetaan / UAV & LiDAR',     'DRN', 4, 1, 6,  20, 'Drone pemetaan ortofoto, LiDAR, dan pemantauan petak'],
+        ['TMA_LOGGER',       'Sensor Logger TMA & Hidrologi',    'TMA', 5, 1, 6,  30, 'Logger otomatis tinggi muka air gambut & alat hidrologi'],
+        ['GIS_WORKSTATION',  'Workstation GIS & Server Spasial', 'GIS', 4, 0, 12, 40, 'Laptop/PC spesifikasi tinggi untuk ArcGIS/QGIS & server FMIS'],
+        ['SURVEY_GEAR',      'Alat Survei & Pengukuran PSP',     'SRV', 5, 1, 12, 50, 'Laser rangefinder, clinometer, kompas, pita ukur biometrika'],
+        ['FIELD_VEHICLE',    'Kendaraan & Speedboat Mandah',     'VEH', 6, 0, 12, 60, 'Motor trail, kendaraan operasional, dan speedboat camp mandah'],
+        ['SOFTWARE_LICENSE', 'Lisensi Software GIS / FMIS',      'LIC', 3, 0, 12, 70, 'Lisensi permanen/multi-tahun software pemetaan & optimasi']
+      ]
+      cats.each do |code, name, prefix, life, req_cal, cal_mo, ord, notes|
+        db.insert('asset_categories', {
+          code: code, name: name, code_prefix: prefix, default_useful_life_yr: life,
+          requires_calibration: req_cal, default_calibration_months: cal_mo,
+          sort_order: ord, is_active: 1, notes: notes, updated_by: 'system'
+        })
+      end
+    end
+
+    # 2. Seed sample assets
+    return if db.query_one('SELECT COUNT(*) AS c FROM assets')['c'].to_i > 0
+
+    cat_map = db.query('SELECT id, code FROM asset_categories').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    ou_map  = db.query('SELECT id, code FROM org_units').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    loc_map = db.query('SELECT id, code FROM locations').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    emp_map = db.query('SELECT id, emp_no FROM employees').each_with_object({}) { |r, h| h[r['emp_no']] = r['id'].to_i }
+    po1 = db.query_one("SELECT id FROM purchase_orders WHERE po_no = 'PO-2026-0001'")
+
+    samples = [
+      ['AST-GPS-2026-0001', 'GPS Geodetik RTK Dual Freq #1', 'GPS_RTK', 'CHCNAV i83 RTK', 'SN-RTK-2601', '2026-02-12', 72_500_000, 5, 'DEPT-OP', 'PLG-SIMPANG_TIGA', 'PLN-0008', po1&.dig('id'), 'GOOD', 'ACTIVE', '2026-02-12', '2027-02-12', 'Unit 1 dari PO-2026-0001'],
+      ['AST-GPS-2026-0002', 'GPS Geodetik RTK Dual Freq #2', 'GPS_RTK', 'CHCNAV i83 RTK', 'SN-RTK-2602', '2026-02-12', 72_500_000, 5, 'DEPT-OP', 'PLG-SIMPANG_TIGA', 'PLN-0009', po1&.dig('id'), 'GOOD', 'ACTIVE', '2026-02-12', '2027-02-12', 'Unit 2 dari PO-2026-0001 (Camp Mandah)'],
+      ['AST-DRN-2025-0001', 'Drone Pemetaan RTK WingtraOne', 'DRONE_UAV', 'WingtraOne Gen II', 'SN-DRN-2509', '2025-05-10', 310_000_000, 4, 'DEPT-FMIS', 'HQ-JKT', 'PLN-0013', nil, 'GOOD', 'ACTIVE', '2026-06-15', '2026-12-15', 'Kalibrasi semesteran overdue — segera jadwalkan'],
+      ['AST-TMA-2025-0001', 'Sensor Logger TMA Otomatis Blok Utara', 'TMA_LOGGER', 'Diver Mini-Diver', 'SN-TMA-8812', '2025-03-01', 28_000_000, 5, 'DEPT-PLM', 'PLG-SIMPANG_TIGA', 'PLN-0020', nil, 'GOOD', 'ACTIVE', '2026-07-10', '2027-01-10', 'Jatuh tempo kalibrasi < 30 hari'],
+      ['AST-GIS-2025-0001', 'Workstation GIS Enterprise HQ #1', 'GIS_WORKSTATION', 'Dell Precision 7680', 'SN-DEL-9941', '2025-01-20', 58_000_000, 4, 'DEPT-FMIS', 'HQ-JKT', 'PLN-0012', nil, 'GOOD', 'ACTIVE', nil, nil, 'Untuk pemrosesan citra satelit & WebGIS'],
+      ['AST-VEH-2024-0001', 'Speedboat Operasional Mandah 40 PK', 'FIELD_VEHICLE', 'Yamaha 40PK Fiber', 'SN-SB-4410', '2024-08-15', 95_000_000, 6, 'DEPT-OP', 'PLG-SIMPANG_TIGA', 'PLN-0008', nil, 'MINOR_DAMAGE', 'IN_MAINTENANCE', nil, nil, 'Servis berkala mesin tempel di camp Air Sugihan']
+    ]
+
+    samples.each do |code, name, cat_c, bm, sn, acq_d, cost, life, ouc, locc, emp_no, po_id, cond, st, last_c, next_c, notes|
+      cid = cat_map[cat_c]
+      next unless cid
+      aid = db.insert('assets', {
+        asset_code: code, name: name, category_id: cid, brand_model: bm, serial_no: sn,
+        acquisition_date: acq_d, acquisition_cost: cost, useful_life_yr: life,
+        org_unit_id: ou_map[ouc], location_id: loc_map[locc], pic_employee_id: emp_map[emp_no],
+        po_id: po_id, condition: cond, status: st,
+        last_calibration_date: last_c, next_calibration_date: next_c,
+        notes: notes, created_by: 'system', updated_by: 'system'
+      })
+      if last_c
+        db.insert('asset_logs', {
+          asset_id: aid, log_type: 'CALIBRATION', log_date: last_c,
+          vendor_or_pic: 'PT. Geomatika Nusantara', cost: 2_500_000,
+          condition_after: cond, next_calibration_date: next_c,
+          notes: 'Kalibrasi berkala & sertifikat akurasi terbit.', created_by: 'system'
+        })
+      end
+    end
   end
 end

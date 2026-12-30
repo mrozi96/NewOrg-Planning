@@ -25,6 +25,7 @@ require 'kpi'
 require 'manning_calc'
 require 'budget'
 require 'procurement'
+require 'asset'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -175,13 +176,15 @@ handler = proc do |req, res|
       user = require_auth(db, req, res)
       next unless user
 
-      # Dashboard Overview
+      # Dashboard Overview (Executive Integrated M1-M8)
       if path == '/api/dashboard' && method == 'GET'
         fy = (q['fiscal_year'] || 2026).to_i
-        summary = Manpower.manning_summary(
-          db, user: user, fiscal_year: fy,
-          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district']
-        )
+        loc_args = { region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'] }
+        summary = Manpower.manning_summary(db, user: user, fiscal_year: fy, **loc_args)
+        kpi_sc = Kpi.scorecard(db, user: user, fiscal_year: fy, period_filter: 'YTD', **loc_args)
+        bdg = Budget.list_lines(db, user: user, fiscal_year: fy, **loc_args)
+        prs = Procurement.list_prs(db, user: user, fiscal_year: fy, **loc_args)
+        ast = Asset.list_assets(db, user: user, **loc_args)
         profile = Organization.get_profile(db, fiscal_year: fy)
         org_counts = db.query('SELECT unit_type, COUNT(*) AS c FROM org_units WHERE is_active = 1 GROUP BY unit_type')
         loc_count = db.query_one('SELECT COUNT(*) AS c FROM locations WHERE is_active = 1')['c'].to_i
@@ -191,6 +194,24 @@ handler = proc do |req, res|
           'fiscal_year' => fy,
           'profile' => profile,
           'manning' => summary,
+          'kpi_summary' => {
+            'overall' => kpi_sc['overall'],
+            'by_department' => kpi_sc['by_department']
+          },
+          'budget_summary' => {
+            'totals' => bdg['totals'],
+            'by_department' => bdg['by_department']
+          },
+          'pr_summary' => {
+            'total_prs' => prs.size,
+            'special_prs' => prs.count { |p| p['pr_type'] == 'PR_SPECIAL' },
+            'in_review' => prs.count { |p| %w[SUBMITTED IN_REVIEW].include?(p['status']) },
+            'approved_waiting_po' => prs.count { |p| p['status'] == 'APPROVED' }
+          },
+          'asset_summary' => {
+            'totals' => ast['totals'],
+            'by_category' => ast['by_category']
+          },
           'org_counts' => org_counts.each_with_object({}) { |r, h| h[r['unit_type']] = r['c'].to_i },
           'location_count' => loc_count,
           'employee_count' => emp_count,
@@ -887,6 +908,111 @@ handler = proc do |req, res|
       if (m = path.match(%r{\A/api/procurement/pos/(\d+)/status\z})) && method == 'POST'
         next unless require_perm(user, :manage_po, res)
         next json_res(res, 200, { 'item' => Procurement.update_po_status(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      # --- Master Data: Asset Categories (Dynamic, zero hardcode) ---
+      if path == '/api/asset-categories' && method == 'GET'
+        next json_res(res, 200, { 'items' => Asset.list_categories(db, include_inactive: q['include_inactive'] == '1') })
+      end
+
+      if path == '/api/asset-categories' && method == 'POST'
+        next unless require_perm(user, :manage_master, res)
+        next json_res(res, 201, { 'item' => Asset.create_category(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/asset-categories/(\d+)\z}))
+        cid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, { 'item' => Asset.update_category(db, cid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_master, res)
+          next json_res(res, 200, Asset.delete_category(db, cid, actor: user))
+        end
+      end
+
+      # --- M8: Monitoring Aset Planning ---
+      if path == '/api/assets/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_aset_neworg.csv"'
+        res.body = "asset_code,name,category_code,brand_model,serial_no,acquisition_date,acquisition_cost,useful_life_yr,org_unit_code,location_code,pic_emp_no,condition,status,last_calibration_date,next_calibration_date,notes\n" \
+                   ",GPS Handheld Garmin 67i,GPS_RTK,Garmin GPSMAP 67i,SN-GM-001,2026-01-15,9500000,5,DEPT-OP,PLG-SIMPANG_TIGA,PLN-0009,GOOD,ACTIVE,2026-01-15,2027-01-15,Kosongkan asset_code untuk auto-generate\n"
+        next
+      end
+
+      if path == '/api/assets/export.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="aset_planning_neworg.csv"'
+        res.body = Asset.export_csv(
+          db, user: user,
+          category_id: q['category_id'], condition: q['condition'], status: q['status'], calib_alert: q['calib_alert'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'], q: q['q']
+        )
+        next
+      end
+
+      if path == '/api/assets/pending-pos' && method == 'GET'
+        next json_res(res, 200, { 'items' => Asset.pending_capex_pos(db) })
+      end
+
+      if path == '/api/assets/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Asset.preview_import(db, parsed))
+      end
+
+      if path == '/api/assets/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Asset.commit_import(db, parsed, actor: user))
+      end
+
+      if path == '/api/assets/transfers' && method == 'GET'
+        next json_res(res, 200, { 'items' => Asset.list_transfers(db, status: q['status']) })
+      end
+
+      if path == '/api/assets/transfers' && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        next json_res(res, 201, { 'item' => Asset.create_transfer(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/assets/transfers/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        d = read_json(req)
+        next json_res(res, 200, Asset.submit_transfer(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if path == '/api/assets' && method == 'GET'
+        next json_res(res, 200, Asset.list_assets(
+          db, user: user,
+          category_id: q['category_id'], condition: q['condition'], status: q['status'], calib_alert: q['calib_alert'],
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'], q: q['q']
+        ))
+      end
+
+      if path == '/api/assets' && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        next json_res(res, 201, { 'item' => Asset.create_asset(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/assets/(\d+)/logs\z})) && method == 'POST'
+        next unless require_perm(user, :manage_asset, res)
+        next json_res(res, 201, { 'item' => Asset.add_log(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/assets/(\d+)\z}))
+        aid = m[1].to_i
+        if method == 'GET'
+          next json_res(res, 200, { 'item' => Asset.get_asset(db, aid) })
+        elsif method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_asset, res)
+          next json_res(res, 200, { 'item' => Asset.update_asset(db, aid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_asset, res)
+          next json_res(res, 200, Asset.delete_asset(db, aid, actor: user))
+        end
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })
