@@ -306,6 +306,10 @@ module Workflow
         tr = db.query_one('SELECT asset_id FROM asset_transfers WHERE id = ?', [entity_id])
         db.update('assets', tr['asset_id'], { status: 'ACTIVE', updated_at: now_s }) if tr
       end
+    when 'employee_training'
+      db.update('employee_trainings', entity_id, updates)
+    when 'succession_plan'
+      db.update('succession_plans', entity_id, updates)
     end
   end
 

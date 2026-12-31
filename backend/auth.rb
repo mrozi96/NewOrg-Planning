@@ -46,7 +46,8 @@ module Auth
     manage_budget: %w[super_admin finance division_head dept_head sub_dept_head section_head],
     create_pr: %w[super_admin finance procurement division_head dept_head sub_dept_head section_head officer specialist],
     manage_po: %w[super_admin procurement finance],
-    manage_asset: %w[super_admin hr_admin finance procurement division_head dept_head sub_dept_head section_head]
+    manage_asset: %w[super_admin hr_admin finance procurement division_head dept_head sub_dept_head section_head],
+    manage_development: %w[super_admin hr_admin division_head dept_head sub_dept_head section_head]
   }.freeze
 
   def self.hash_password(password, salt)

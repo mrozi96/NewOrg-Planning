@@ -26,6 +26,7 @@ require 'manning_calc'
 require 'budget'
 require 'procurement'
 require 'asset'
+require 'development'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -1013,6 +1014,196 @@ handler = proc do |req, res|
           next unless require_perm(user, :manage_asset, res)
           next json_res(res, 200, Asset.delete_asset(db, aid, actor: user))
         end
+      end
+
+      # --- M10: People Development & Succession ---
+      if path == '/api/development/competencies' && method == 'GET'
+        next json_res(res, 200, { 'items' => Development.list_competencies(db, include_inactive: q['include_inactive'] == '1') })
+      end
+
+      if path == '/api/development/competencies' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 201, { 'item' => Development.save_competency(db, nil, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/competencies/(\d+)\z}))
+        cid = m[1].to_i
+        if method == 'PUT' || method == 'PATCH'
+          next unless require_perm(user, :manage_development, res)
+          next json_res(res, 200, { 'item' => Development.save_competency(db, cid, read_json(req), actor: user) })
+        elsif method == 'DELETE'
+          next unless require_perm(user, :manage_development, res)
+          next json_res(res, 200, Development.delete_competency(db, cid, actor: user))
+        end
+      end
+
+      if path == '/api/development/standards/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_standar_kompetensi.csv"'
+        res.body = "position_code,competency_code,target_level,is_mandatory,notes\n" \
+                   "POS-DP-PLG-SIMPANG_TIGA-H,COMP-MKP,4,1,Wajib level 4 untuk Planning Distrik Head\n"
+        next
+      end
+
+      if path == '/api/development/standards/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Development.preview_standards_import(db, parsed))
+      end
+
+      if path == '/api/development/standards/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        parsed = parse_uploaded_table(read_json(req))
+        next json_res(res, 200, Development.commit_standards_import(db, parsed, actor: user))
+      end
+
+      if path == '/api/development/standards/bulk' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, Development.apply_standard_bulk(db, read_json(req), actor: user))
+      end
+
+      if path == '/api/development/standards' && method == 'GET'
+        next json_res(res, 200, { 'items' => Development.list_position_standards(db, position_id: q['position_id'], q: q['q']) })
+      end
+
+      if path == '/api/development/standards' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, { 'item' => Development.upsert_position_standard(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/standards/(\d+)\z})) && method == 'DELETE'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, Development.delete_position_standard(db, m[1].to_i, actor: user))
+      end
+
+      if path == '/api/development/assessments/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_assessment_kompetensi.csv"'
+        res.body = "emp_no,competency_code,actual_level,target_level,period_key,assessor_name\n" \
+                   "PLN-0009,COMP-MKP,3,3,FY,Budi Santoso\n" \
+                   "PLN-0009,COMP-DATA,2,3,FY,Budi Santoso\n"
+        next
+      end
+
+      if path == '/api/development/assessments/export.csv' && method == 'GET'
+        fy = (q['fiscal_year'] || 2026).to_i
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = "attachment; filename=\"gap_kompetensi_#{fy}.csv\""
+        res.body = Development.export_gap_csv(db, user: user, fiscal_year: fy)
+        next
+      end
+
+      if path == '/api/development/assessments/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Development.preview_assessment_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/development/assessments/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Development.commit_assessment_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if path == '/api/development/assessments' && method == 'GET'
+        next json_res(res, 200, Development.list_assessments(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          region: q['region'], mitra: q['mitra'], company: q['company'], district: q['district'], q: q['q']
+        ))
+      end
+
+      if path == '/api/development/assessments' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, { 'item' => Development.upsert_assessment(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/assessments/(\d+)\z})) && method == 'GET'
+        next json_res(res, 200, { 'item' => Development.get_assessment(db, m[1].to_i) })
+      end
+
+      if path == '/api/development/programs' && method == 'GET'
+        next json_res(res, 200, { 'items' => Development.list_programs(db, include_inactive: q['include_inactive'] == '1') })
+      end
+
+      if path == '/api/development/programs' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 201, { 'item' => Development.save_program(db, nil, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/programs/(\d+)\z})) && (method == 'PUT' || method == 'PATCH')
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, { 'item' => Development.save_program(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      if path == '/api/development/trainings/template.csv' && method == 'GET'
+        res.status = 200
+        res['Content-Type'] = 'text/csv; charset=utf-8'
+        res['Content-Disposition'] = 'attachment; filename="template_training_neworg.csv"'
+        res.body = "emp_no,program_code,competency_code,title,delivery_method,completed_date,actual_cost,post_test_score,certificate_no,valid_until,status\n" \
+                   "PLN-0010,TRN-GIS-01,COMP-GIS,ArcGIS Pro & WebGIS Enterprise,IN_CLASS,2026-04-20,12000000,90,CERT-GIS-2026-01,2029-04-20,COMPLETED\n"
+        next
+      end
+
+      if path == '/api/development/trainings/import/preview' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Development.preview_training_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/development/trainings/import/commit' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        parsed = parse_uploaded_table(d)
+        next json_res(res, 200, Development.commit_training_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
+      end
+
+      if path == '/api/development/trainings' && method == 'GET'
+        next json_res(res, 200, { 'items' => Development.list_trainings(
+          db, user: user, fiscal_year: (q['fiscal_year'] || 2026).to_i,
+          status: q['status'], employee_id: q['employee_id'], q: q['q']
+        ) })
+      end
+
+      if path == '/api/development/trainings' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 201, { 'item' => Development.create_training(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/trainings/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        next json_res(res, 200, Development.submit_training_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if (m = path.match(%r{\A/api/development/trainings/(\d+)\z})) && (method == 'PUT' || method == 'PATCH')
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, { 'item' => Development.update_training(db, m[1].to_i, read_json(req), actor: user) })
+      end
+
+      if path == '/api/development/succession' && method == 'GET'
+        next json_res(res, 200, Development.list_succession(db, fiscal_year: (q['fiscal_year'] || 2026).to_i))
+      end
+
+      if path == '/api/development/succession' && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 201, { 'item' => Development.create_succession(db, read_json(req), actor: user) })
+      end
+
+      if (m = path.match(%r{\A/api/development/succession/(\d+)/submit\z})) && method == 'POST'
+        next unless require_perm(user, :manage_development, res)
+        d = read_json(req)
+        next json_res(res, 200, Development.submit_succession_approval(db, m[1].to_i, actor: user, comment: d['comment']))
+      end
+
+      if (m = path.match(%r{\A/api/development/succession/(\d+)\z})) && method == 'DELETE'
+        next unless require_perm(user, :manage_development, res)
+        next json_res(res, 200, Development.delete_succession(db, m[1].to_i, actor: user))
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })

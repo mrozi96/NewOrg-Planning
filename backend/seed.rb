@@ -5,6 +5,7 @@ require_relative 'organization'
 require_relative 'workflow'
 require_relative 'role_charter'
 require_relative 'kpi'
+require_relative 'development'
 
 module Seed
   def self.run!(db)
@@ -20,6 +21,7 @@ module Seed
     seed_manning_calculator(db)
     seed_budget_and_procurement(db)
     seed_assets(db)
+    seed_development(db)
   end
 
   IOP_LOCATIONS_PATH = File.expand_path('../db/iop_master_locations.json', __dir__)
@@ -97,15 +99,17 @@ module Seed
       end
     end
 
-    # Ensure MANNING_PLAN limit exists (even on already-seeded DBs)
-    if db.query_one("SELECT COUNT(*) AS c FROM approval_limits WHERE doc_type = 'MANNING_PLAN'")['c'].to_i == 0
+    # Ensure MANNING_PLAN, TRAINING_PLAN & SUCCESSION_PLAN limits exist (even on already-seeded DBs)
+    [
+      ['MANNING_PLAN', 'Penetapan Standard Manning', 'DIVISION_HEAD', 'hr_admin', 72, 'Persetujuan hasil kalkulasi Standard Manning sebelum diterapkan ke master manning_standards'],
+      ['TRAINING_PLAN', 'Usulan Training & IDP', 'DEPT_HEAD', 'hr_admin', 48, 'Persetujuan rencana training & pengembangan kompetensi karyawan'],
+      ['SUCCESSION_PLAN', 'Penetapan Plan Suksesor', 'DIVISION_HEAD', 'hr_admin', 72, 'Persetujuan kandidat suksesor posisi kritikal Planning Division']
+    ].each do |dt, lbl, req_lvl, sec, sla, notes|
+      next if db.query_one('SELECT COUNT(*) AS c FROM approval_limits WHERE doc_type = ?', [dt])['c'].to_i > 0
       db.insert('approval_limits', {
-        doc_type: 'MANNING_PLAN', doc_label: 'Penetapan Standard Manning', tier_order: 1,
-        min_amount: 0, max_amount: nil, required_level: 'DIVISION_HEAD',
-        secondary_role: 'hr_admin', requires_special_justification: 0,
-        sla_hours: 72, is_active: 1,
-        notes: 'Persetujuan hasil kalkulasi Standard Manning sebelum diterapkan ke master manning_standards',
-        updated_by: 'system'
+        doc_type: dt, doc_label: lbl, tier_order: 1, min_amount: 0, max_amount: nil,
+        required_level: req_lvl, secondary_role: sec, requires_special_justification: 0,
+        sla_hours: sla, is_active: 1, notes: notes, updated_by: 'system'
       })
     end
   end
@@ -996,6 +1000,145 @@ module Seed
           notes: 'Kalibrasi berkala & sertifikat akurasi terbit.', created_by: 'system'
         })
       end
+    end
+  end
+
+  def self.seed_development(db)
+    # 1. Master Competency Dictionary (Scale 1-5)
+    if db.query_one('SELECT COUNT(*) AS c FROM competencies')['c'].to_i == 0
+      comps = [
+        ['COMP-GIS',  'GIS, WebGIS & Remote Sensing',         'TECHNICAL_PLANNING', 10, 'Pemetaan digital, analisis spasial, topologi petak, dan interpretasi citra'],
+        ['COMP-MKP',  'Mikroplanning & BPC/RO Kehutanan',     'TECHNICAL_PLANNING', 20, 'Penyusunan rencana petak, blok tebangan/tanam, jalan sarad, dan BPC/RO'],
+        ['COMP-SWS',  'Wood Supply 10Y & RKU Modeling',       'TECHNICAL_PLANNING', 30, 'Optimasi pasokan kayu jangka panjang, RKU/RKT, dan keseimbangan mill demand'],
+        ['COMP-GY',   'Biometrika, PSP & Growth and Yield',   'TECHNICAL_PLANNING', 40, 'Pengukuran PSP, pemodelan MAI/TRV, dan inventarisasi tegakan'],
+        ['COMP-PEAT', 'Peat Hydrology & TMA Compliance',      'TECHNICAL_PLANNING', 50, 'Tata kelola air lahan gambut, pemantauan TMA, dan kepatuhan regulasi KLHK/BRGM'],
+        ['COMP-LDR',  'Strategic Leadership & Coaching',      'LEADERSHIP',         60, 'Memimpin tim lintas region/distrik, pengambilan keputusan, dan pembinaan bawahan'],
+        ['COMP-DATA', 'Data Integrity & Analytical Thinking', 'CORE',               70, 'Akurasi data lapangan, analisis deviasi rencana vs aktual, dan problem solving']
+      ]
+      comps.each do |code, name, grp, ord, desc|
+        db.insert('competencies', {
+          code: code, name: name, comp_group: grp, sort_order: ord, description: desc,
+          is_active: 1, updated_by: 'system'
+        })
+      end
+    end
+
+    # 2. Position Competency Standards
+    if db.query_one('SELECT COUNT(*) AS c FROM position_competencies')['c'].to_i == 0
+      comp_map = db.query('SELECT id, code FROM competencies').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+      admin_actor = { 'username' => 'system' }
+      bulk = [
+        ['LEVEL', 'DIVISION_HEAD', 'COMP-LDR', 5], ['LEVEL', 'DIVISION_HEAD', 'COMP-SWS', 5], ['LEVEL', 'DIVISION_HEAD', 'COMP-DATA', 5],
+        ['LEVEL', 'DEPT_HEAD',     'COMP-LDR', 4], ['LEVEL', 'DEPT_HEAD',     'COMP-DATA', 4],
+        ['LEVEL', 'SUB_DEPT_HEAD', 'COMP-LDR', 4], ['LEVEL', 'SUB_DEPT_HEAD', 'COMP-MKP', 4],
+        ['LEVEL', 'SECTION_HEAD',  'COMP-LDR', 3], ['LEVEL', 'SECTION_HEAD',  'COMP-DATA', 4],
+        ['CODE_GLOB', 'POS-DP-*-H',   'COMP-MKP', 4], ['CODE_GLOB', 'POS-DP-*-H',   'COMP-GIS', 3],
+        ['CODE_GLOB', 'POS-DP-*-OP',  'COMP-MKP', 3], ['CODE_GLOB', 'POS-DP-*-OP',  'COMP-DATA', 3],
+        ['CODE_GLOB', 'POS-DP-*-GIS', 'COMP-GIS', 4], ['CODE_GLOB', 'POS-DP-*-GIS', 'COMP-DATA', 3],
+        ['CODE_GLOB', 'POS-DP-*-FS',  'COMP-MKP', 3], ['CODE_GLOB', 'POS-DP-*-FS',  'COMP-DATA', 3],
+        ['CODE_GLOB', 'POS-FMIS-*',   'COMP-GIS', 4], ['CODE_GLOB', 'POS-STR-*',    'COMP-SWS', 4],
+        ['CODE_GLOB', 'POS-FR-*',     'COMP-GY',  4], ['CODE_GLOB', 'POS-PLM-*',    'COMP-PEAT', 4]
+      ]
+      bulk.each do |mt, mv, cc, lvl|
+        cid = comp_map[cc]
+        next unless cid
+        Development.apply_standard_bulk(db, {
+          'competency_id' => cid, 'target_level' => lvl, 'match_type' => mt, 'match_value' => mv, 'is_mandatory' => 1
+        }, actor: admin_actor)
+      end
+    end
+
+    # 3. Training Programs Catalog
+    if db.query_one('SELECT COUNT(*) AS c FROM training_programs')['c'].to_i == 0
+      comp_map = db.query('SELECT id, code FROM competencies').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+      progs = [
+        ['TRN-GIS-01',  'ArcGIS Pro & WebGIS Enterprise untuk Planning HTI', 'COMP-GIS',  'IN_CLASS',      24, 'ESRI Indonesia / FMIS',   12_000_000],
+        ['TRN-DRN-01',  'Sertifikasi Pilot Drone Pemetaan & LiDAR',          'COMP-GIS',  'CERTIFICATION', 32, 'APDI / GeoSurvey',        18_500_000],
+        ['TRN-MKP-01',  'Workshop Mikroplanning Presisi & BPC/RO Lapangan',  'COMP-MKP',  'ON_THE_JOB',    24, 'OP Regional Academy',      6_500_000],
+        ['TRN-SWS-01',  'Wood Supply Optimization & Linear Programming',     'COMP-SWS',  'IN_CLASS',      20, 'Strategic Planning Inst.', 15_000_000],
+        ['TRN-GY-01',   'Biometrika Hutan & Pemodelan Growth & Yield',       'COMP-GY',   'IN_CLASS',      24, 'IPB / R&D Forestry',      11_000_000],
+        ['TRN-PEAT-01', 'Best Practices Tata Air Gambut & Monitoring TMA',   'COMP-PEAT', 'CERTIFICATION', 16, 'BRGM / PLM Expert',        8_500_000],
+        ['TRN-LDR-01',  'Forestry Leadership & Coaching for Section/Dept Head', 'COMP-LDR', 'COACHING',    16, 'Corporate Learning Ctr',  10_000_000],
+        ['TRN-DATA-01', 'Data Analytics & QA Planning Verification',         'COMP-DATA', 'E_LEARNING',    12, 'Internal FMIS',            2_500_000]
+      ]
+      progs.each do |code, name, cc, meth, hrs, prov, cost|
+        db.insert('training_programs', {
+          code: code, name: name, competency_id: comp_map[cc], delivery_method: meth,
+          duration_hours: hrs, provider: prov, estimated_cost: cost, is_active: 1, updated_by: 'system'
+        })
+      end
+    end
+
+    # 4. Sample Competency Assessments, Trainings & Succession Plans
+    return if db.query_one('SELECT COUNT(*) AS c FROM competency_assessments')['c'].to_i > 0
+
+    emp_map = db.query('SELECT id, emp_no FROM employees').each_with_object({}) { |r, h| h[r['emp_no']] = r['id'].to_i }
+    pos_map = db.query('SELECT id, code FROM positions').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    comp_map = db.query('SELECT id, code FROM competencies').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    prog_map = db.query('SELECT id, code FROM training_programs').each_with_object({}) { |r, h| h[r['code']] = r['id'].to_i }
+    actor = { 'username' => 'system', 'full_name' => 'Hendra Wijaya' }
+
+    # Assess key Planning employees
+    samples = [
+      ['PLN-0002', [['COMP-LDR', 5, 4], ['COMP-DATA', 5, 4], ['COMP-MKP', 5, 4]], 96.0],
+      ['PLN-0003', [['COMP-LDR', 4, 4], ['COMP-GIS', 5, 5], ['COMP-DATA', 5, 4]], 100.3],
+      ['PLN-0007', [['COMP-LDR', 4, 4], ['COMP-MKP', 5, 4]], 95.0],
+      ['PLN-0008', [['COMP-LDR', 4, 3], ['COMP-MKP', 4, 4], ['COMP-GIS', 3, 3], ['COMP-DATA', 4, 4]], 89.5],
+      ['PLN-0009', [['COMP-MKP', 3, 3], ['COMP-DATA', 2, 3]], 88.0],
+      ['PLN-0010', [['COMP-GIS', 3, 4], ['COMP-DATA', 3, 3]], 94.0],
+      ['PLN-0012', [['COMP-GIS', 4, 4], ['COMP-LDR', 4, 3], ['COMP-DATA', 4, 4]], 98.0],
+      ['PLN-0015', [['COMP-SWS', 5, 4], ['COMP-LDR', 4, 3], ['COMP-DATA', 4, 4]], 100.0]
+    ]
+    samples.each do |eno, sc_list, kpi|
+      eid = emp_map[eno]
+      next unless eid
+      scores = sc_list.filter_map do |cc, act, tgt|
+        cid = comp_map[cc]
+        next unless cid
+        { 'competency_id' => cid, 'actual_level' => act, 'target_level' => tgt }
+      end
+      Development.upsert_assessment(db, {
+        'employee_id' => eid, 'fiscal_year' => 2026, 'period_key' => 'FY',
+        'assessor_name' => 'Hendra Wijaya', 'kpi_score_pct' => kpi, 'scores' => scores
+      }, actor: actor)
+    end
+
+    # Sample Trainings (1 Completed with cert, 1 Draft IDP from gap)
+    if emp_map['PLN-0009'] && prog_map['TRN-DATA-01']
+      db.insert('employee_trainings', {
+        employee_id: emp_map['PLN-0009'], program_id: prog_map['TRN-DATA-01'], competency_id: comp_map['COMP-DATA'],
+        fiscal_year: 2026, title: 'Data Analytics & QA Planning Verification', delivery_method: 'E_LEARNING',
+        target_date: '2026-06-30', estimated_cost: 2_500_000, status: 'DRAFT',
+        notes: 'Rekomendasi dari gap COMP-DATA (actual 2 vs target 3).', created_by: 'bmhsec'
+      })
+    end
+    if emp_map['PLN-0013'] && prog_map['TRN-DRN-01']
+      db.insert('employee_trainings', {
+        employee_id: emp_map['PLN-0013'], program_id: prog_map['TRN-DRN-01'], competency_id: comp_map['COMP-GIS'],
+        fiscal_year: 2026, title: 'Sertifikasi Pilot Drone Pemetaan & LiDAR', delivery_method: 'CERTIFICATION',
+        target_date: '2026-03-15', completed_date: '2026-03-14', estimated_cost: 18_500_000, actual_cost: 18_000_000,
+        post_test_score: 92.5, certificate_no: 'CERT-APDI-2026-088', valid_until: '2028-03-14',
+        status: 'COMPLETED', approved_by: 'Adi Nugroho', created_by: 'system'
+      })
+    end
+
+    # Sample Succession Plans for Critical Positions
+    succ_rows = [
+      ['POS-DIV-01', 'PLN-0002', 'READY_NOW',  1, 'LOW',    'APPROVED', 'Rina Hartati (OP Head) siap naik ke Division Head'],
+      ['POS-DIV-01', 'PLN-0003', 'READY_1_2Y', 2, 'LOW',    'APPROVED', 'Adi Nugroho (FMIS Head) perlu penguatan SwS & Leadership'],
+      ['POS-OP-H',   'PLN-0007', 'READY_NOW',  1, 'LOW',    'APPROVED', 'Fajar Prasetyo (Sub Dept OP PLG) menguasai seluruh region'],
+      ['POS-FMIS-H', 'PLN-0012', 'READY_1_2Y', 1, 'MEDIUM', 'DRAFT',    'Dewi Anggraini perlu coaching kepemimpinan'],
+      ['POS-STR-H',  'PLN-0015', 'READY_1_2Y', 1, 'LOW',    'APPROVED', 'Arif Hidayat kuat di pemodelan SwS 10Y']
+    ]
+    succ_rows.each do |pcode, eno, ready, rank, risk, st, notes|
+      pid = pos_map[pcode]
+      eid = emp_map[eno]
+      next unless pid && eid
+      db.insert('succession_plans', {
+        target_position_id: pid, candidate_employee_id: eid, readiness: ready,
+        priority_rank: rank, flight_risk: risk, development_notes: notes,
+        status: st, approved_by: st == 'APPROVED' ? 'Hendra Wijaya' : nil, created_by: 'system'
+      })
     end
   end
 end

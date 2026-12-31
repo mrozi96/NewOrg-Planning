@@ -723,5 +723,134 @@ CREATE INDEX IF NOT EXISTS idx_assets_calib ON assets(next_calibration_date);
 CREATE INDEX IF NOT EXISTS idx_asset_logs_asset ON asset_logs(asset_id, log_date DESC);
 CREATE INDEX IF NOT EXISTS idx_asset_transfers_asset ON asset_transfers(asset_id, status);
 
+-- =============================================================================
+-- Fase 6: M10 People Development & Succession (Kompetensi, Assessment, Training, Suksesor)
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS competencies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  comp_group TEXT NOT NULL DEFAULT 'TECHNICAL_PLANNING' CHECK (comp_group IN ('CORE', 'LEADERSHIP', 'TECHNICAL_PLANNING')),
+  description TEXT,
+  level_1_desc TEXT DEFAULT 'Basic / Awareness',
+  level_2_desc TEXT DEFAULT 'Developing / Guided',
+  level_3_desc TEXT DEFAULT 'Competent / Independent',
+  level_4_desc TEXT DEFAULT 'Advanced / Mentor',
+  level_5_desc TEXT DEFAULT 'Expert / Thought Leader',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 50,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS position_competencies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  competency_id INTEGER NOT NULL REFERENCES competencies(id) ON DELETE CASCADE,
+  target_level INTEGER NOT NULL DEFAULT 3 CHECK (target_level BETWEEN 1 AND 5),
+  is_mandatory INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  updated_by TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (position_id, competency_id)
+);
+
+CREATE TABLE IF NOT EXISTS competency_assessments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  position_id INTEGER REFERENCES positions(id) ON DELETE SET NULL,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  period_key TEXT NOT NULL DEFAULT 'FY',
+  assessor_name TEXT,
+  assessed_date TEXT,
+  competency_fit_pct REAL NOT NULL DEFAULT 0,
+  kpi_score_pct REAL,
+  nine_box TEXT,
+  notes TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (employee_id, fiscal_year, period_key)
+);
+
+CREATE TABLE IF NOT EXISTS assessment_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assessment_id INTEGER NOT NULL REFERENCES competency_assessments(id) ON DELETE CASCADE,
+  competency_id INTEGER NOT NULL REFERENCES competencies(id) ON DELETE CASCADE,
+  target_level INTEGER NOT NULL DEFAULT 3 CHECK (target_level BETWEEN 1 AND 5),
+  actual_level INTEGER NOT NULL DEFAULT 1 CHECK (actual_level BETWEEN 1 AND 5),
+  gap INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  UNIQUE (assessment_id, competency_id)
+);
+
+CREATE TABLE IF NOT EXISTS training_programs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  competency_id INTEGER REFERENCES competencies(id) ON DELETE SET NULL,
+  delivery_method TEXT NOT NULL DEFAULT 'IN_CLASS' CHECK (delivery_method IN ('IN_CLASS', 'ON_THE_JOB', 'CERTIFICATION', 'COACHING', 'E_LEARNING')),
+  duration_hours INTEGER NOT NULL DEFAULT 16,
+  provider TEXT,
+  estimated_cost REAL NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS employee_trainings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  program_id INTEGER REFERENCES training_programs(id) ON DELETE SET NULL,
+  competency_id INTEGER REFERENCES competencies(id) ON DELETE SET NULL,
+  fiscal_year INTEGER NOT NULL DEFAULT 2026,
+  title TEXT NOT NULL,
+  delivery_method TEXT NOT NULL DEFAULT 'IN_CLASS',
+  target_date TEXT,
+  completed_date TEXT,
+  estimated_cost REAL NOT NULL DEFAULT 0,
+  actual_cost REAL NOT NULL DEFAULT 0,
+  budget_line_id INTEGER REFERENCES budget_lines(id) ON DELETE SET NULL,
+  post_test_score REAL,
+  certificate_no TEXT,
+  valid_until TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  notes TEXT,
+  created_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS succession_plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target_position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+  candidate_employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  readiness TEXT NOT NULL DEFAULT 'READY_1_2Y' CHECK (readiness IN ('READY_NOW', 'READY_1_2Y', 'READY_2_3Y', 'EMERGENCY')),
+  priority_rank INTEGER NOT NULL DEFAULT 1,
+  flight_risk TEXT NOT NULL DEFAULT 'LOW' CHECK (flight_risk IN ('LOW', 'MEDIUM', 'HIGH')),
+  development_notes TEXT,
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'IN_REVIEW', 'REVISION', 'APPROVED', 'REJECTED')),
+  approval_request_id INTEGER REFERENCES approval_requests(id) ON DELETE SET NULL,
+  created_by TEXT,
+  approved_by TEXT,
+  approved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (target_position_id, candidate_employee_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pos_comp_pos ON position_competencies(position_id);
+CREATE INDEX IF NOT EXISTS idx_assess_emp_fy ON competency_assessments(employee_id, fiscal_year);
+CREATE INDEX IF NOT EXISTS idx_emp_trn_emp ON employee_trainings(employee_id, fiscal_year);
+CREATE INDEX IF NOT EXISTS idx_succ_pos ON succession_plans(target_position_id, readiness);
+
+
 
 
