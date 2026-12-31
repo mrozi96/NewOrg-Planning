@@ -1092,11 +1092,11 @@ module Seed
     samples.each do |eno, sc_list, kpi|
       eid = emp_map[eno]
       next unless eid
-      scores = sc_list.filter_map do |cc, act, tgt|
+      scores = sc_list.map do |cc, act, tgt|
         cid = comp_map[cc]
         next unless cid
         { 'competency_id' => cid, 'actual_level' => act, 'target_level' => tgt }
-      end
+      end.compact
       Development.upsert_assessment(db, {
         'employee_id' => eid, 'fiscal_year' => 2026, 'period_key' => 'FY',
         'assessor_name' => 'Hendra Wijaya', 'kpi_score_pct' => kpi, 'scores' => scores

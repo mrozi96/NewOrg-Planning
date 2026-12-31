@@ -14,7 +14,7 @@ require_relative 'development'
 require_relative 'workflow'
 
 module AiAgent
-  DEFAULT_MODEL = 'gemini-2.5-flash'
+  DEFAULT_MODEL = 'gemini-3.5-flash-lite'
 
   def self.status_info
     key = ENV['GEMINI_API_KEY'].to_s.strip
@@ -306,7 +306,7 @@ module AiAgent
 
       fn_calls = parts.select { |p| p.key?('functionCall') }
       if fn_calls.empty?
-        reply = parts.filter_map { |p| p['text'] }.join("\n").strip
+        reply = parts.map { |p| p['text'] }.compact.join("\n").strip
         return { 'reply' => reply, 'tools_used' => tools_used.uniq, 'mode' => 'gemini' }
       end
 

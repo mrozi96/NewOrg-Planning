@@ -404,7 +404,7 @@ module Procurement
 
   def self.normalize_items(raw)
     return [] unless raw.is_a?(Array)
-    raw.filter_map do |it|
+    raw.map do |it|
       name = (it['item_name'] || it[:item_name] || '').to_s.strip
       next if name.empty?
       qty = (it['qty'] || it[:qty] || 1).to_f
@@ -420,7 +420,7 @@ module Procurement
         subtotal: (qty * price).round(0),
         is_capex: (it['is_capex'] == true || it['is_capex'].to_i == 1) ? 1 : 0
       }
-    end
+    end.compact
   end
 
   def self.blank_str(v)

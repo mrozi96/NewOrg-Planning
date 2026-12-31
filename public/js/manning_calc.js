@@ -12,6 +12,12 @@ window.ManningCalcView = {
     container.innerHTML = `
       <div class="filter-bar">
         <div id="mc-drv-loc" style="display:flex;flex-wrap:wrap;gap:10px;flex:3"></div>
+        <label style="flex:0 0 130px"><span>Tahun Fiskal</span>
+          <select id="mc-drv-fy">
+            <option value="2026" ${this.fiscalYear === 2026 ? 'selected' : ''}>FY 2026 (RO)</option>
+            <option value="2027" ${this.fiscalYear === 2027 ? 'selected' : ''}>FY 2027 (BPC)</option>
+          </select>
+        </label>
         <label style="flex:1 1 180px"><span>Cari Distrik / Kode</span><input id="mc-drv-q" type="search" value="${API.esc(this.driverQuery)}" placeholder="Kode / distrik..."></label>
       </div>
       <div class="card">
@@ -21,6 +27,7 @@ window.ManningCalcView = {
             <div class="muted" style="font-size:12px">Luas efektif, petak, tanam/panen, TMA, sistem day-off (22-8 / 11-4 / 5-2), mandah, &amp; mikroplanning (Full / Guide Pancang).</div>
           </div>
           <div class="btn-group">
+            ${canEdit ? '<button class="btn btn-secondary btn-sm" id="btn-mc-sync-iop">Sync dari IOP</button>' : ''}
             <a class="btn btn-secondary btn-sm" href="/api/manning-calc/drivers/template.csv" target="_blank">Template CSV</a>
             ${canEdit ? '<button class="btn btn-primary btn-sm" id="btn-mc-drv-imp">Import Excel/CSV</button>' : ''}
           </div>
@@ -29,14 +36,66 @@ window.ManningCalcView = {
       </div>
     `;
     await App.renderLocationFilter(document.getElementById('mc-drv-loc'), this.driverFilter, () => this.loadDrivers(canEdit));
+    document.getElementById('mc-drv-fy').addEventListener('change', (e) => {
+      this.fiscalYear = Number(e.target.value);
+      this.renderDrivers(container);
+    });
     document.getElementById('mc-drv-q').addEventListener('input', (e) => {
       this.driverQuery = e.target.value;
       clearTimeout(this._drvDeb);
       this._drvDeb = setTimeout(() => this.loadDrivers(canEdit), 250);
     });
+    const syncBtn = document.getElementById('btn-mc-sync-iop');
+    if (syncBtn) syncBtn.addEventListener('click', () => this.openSyncIopModal(canEdit));
     const impBtn = document.getElementById('btn-mc-drv-imp');
     if (impBtn) impBtn.addEventListener('click', () => this.openDriverImportModal(canEdit));
     await this.loadDrivers(canEdit);
+  },
+
+  openSyncIopModal(canEdit) {
+    App.openModal('Sync Driver Beban Kerja dari Database IOP', `
+      <div class="muted" style="font-size:12px;margin-bottom:12px">
+        Menarik <strong>Luas Efektif, Jumlah Petak, Luas Gambut</strong> (Standing Stock IOP), <strong>Target Tanam</strong>, dan <strong>Target Panen</strong> langsung dari database IOP. Setting <em>Roster, Mandah, &amp; Mikroplanning</em> yang sudah Anda atur tetap dipertahankan.
+      </div>
+      <form id="mc-iop-form" class="form-grid">
+        <label><span>Tahun Fiskal</span>
+          <select name="fiscal_year">
+            <option value="2026" ${this.fiscalYear === 2026 ? 'selected' : ''}>FY 2026 (Tanam Bankable 533 rb Ha + Panen RO 2026)</option>
+            <option value="2027" ${this.fiscalYear === 2027 ? 'selected' : ''}>FY 2027 (Tanam &amp; Panen BPC 2027)</option>
+          </select>
+        </label>
+        <label><span>Tipe Target Tanam</span>
+          <select name="planting_type">
+            <option value="bankable" selected>Bankable / BPC</option>
+            <option value="olympic">Olympic (hanya FY 2026)</option>
+          </select>
+        </label>
+      </form>
+    `, `
+      <button class="btn btn-secondary" onclick="App.closeModal()">Batal</button>
+      <button class="btn btn-primary" id="btn-mc-iop-run">Jalankan Sync IOP</button>
+    `);
+    document.getElementById('btn-mc-iop-run').addEventListener('click', async () => {
+      const f = document.getElementById('mc-iop-form');
+      const fy = Number(f.fiscal_year.value);
+      const ptype = f.planting_type.value;
+      const btn = document.getElementById('btn-mc-iop-run');
+      btn.disabled = true;
+      btn.textContent = 'Menyinkronkan...';
+      try {
+        const res = await API.post('/api/manning-calc/drivers/sync-iop', { fiscal_year: fy, planting_type: ptype });
+        this.fiscalYear = fy;
+        App.closeModal();
+        API.toast(`Sync IOP FY${fy} selesai: ${res.matched_districts} distrik (Eff ${API.fmtNum(res.total_effective_ha)} Ha, Tanam ${API.fmtNum(res.total_planting_ha)} Ha, Panen ${API.fmtNum(res.total_harvest_ha)} Ha).`);
+        const fySel = document.getElementById('mc-drv-fy');
+        if (fySel) fySel.value = String(fy);
+        this.loadDrivers(canEdit);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Jalankan Sync IOP';
+        API.toast(err.message, 'error');
+      }
+    });
   },
 
   async loadDrivers(canEdit) {
@@ -565,6 +624,12 @@ window.ManningCalcView = {
     container.innerHTML = `
       <div class="filter-bar">
         <div id="mc-sim-loc" style="display:flex;flex-wrap:wrap;gap:10px;flex:3"></div>
+        <label style="flex:0 0 130px"><span>Tahun Fiskal</span>
+          <select id="mc-sim-fy">
+            <option value="2026" ${this.fiscalYear === 2026 ? 'selected' : ''}>FY 2026 (RO)</option>
+            <option value="2027" ${this.fiscalYear === 2027 ? 'selected' : ''}>FY 2027 (BPC)</option>
+          </select>
+        </label>
         <div style="display:flex;align-items:flex-end;gap:8px">
           ${canEdit ? '<button class="btn btn-primary" id="btn-mc-save-sim">Simpan Snapshot Simulasi</button>' : ''}
         </div>
@@ -580,6 +645,10 @@ window.ManningCalcView = {
     `;
 
     await App.renderLocationFilter(document.getElementById('mc-sim-loc'), this.simFilter, () => this.loadSimulationPreview(canEdit));
+    document.getElementById('mc-sim-fy').addEventListener('change', (e) => {
+      this.fiscalYear = Number(e.target.value);
+      this.loadSimulationPreview(canEdit);
+    });
     const saveBtn = document.getElementById('btn-mc-save-sim');
     if (saveBtn) saveBtn.addEventListener('click', () => this.openSaveSimModal(canEdit));
 

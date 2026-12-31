@@ -398,6 +398,19 @@ handler = proc do |req, res|
         next json_res(res, 200, ManningCalc.commit_driver_import(db, parsed, fiscal_year: (d['fiscal_year'] || 2026).to_i, actor: user))
       end
 
+      if path == '/api/manning-calc/drivers/sync-iop' && method == 'POST'
+        next unless require_perm(user, :manage_manpower, res)
+        d = read_json(req)
+        res_sync = ManningCalc.sync_drivers_from_iop!(
+          db,
+          fiscal_year: (d['fiscal_year'] || 2026).to_i,
+          planting_type: d['planting_type'] || 'bankable',
+          iop_db_path: d['iop_db_path'],
+          actor: user
+        )
+        next json_res(res, 200, res_sync)
+      end
+
       if path == '/api/manning-calc/mandah-sites' && method == 'POST'
         next unless require_perm(user, :manage_manpower, res)
         next json_res(res, 200, { 'item' => ManningCalc.save_mandah_site(db, read_json(req), actor: user) })

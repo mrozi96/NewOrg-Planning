@@ -2,6 +2,7 @@
 require 'json'
 require 'csv'
 require 'time'
+require 'open3'
 require_relative 'audit'
 require_relative 'auth'
 require_relative 'workflow'
@@ -910,6 +911,201 @@ module ManningCalc
         ]
       end
     end
+  end
+
+  DEFAULT_IOP_DB_PATH = ENV['IOP_DB_PATH'] || File.expand_path('~/IOP-transform/data/plantation.db')
+
+  def self.norm_dist_key(raw)
+    raw.to_s.strip.upcase.gsub(/\s+/, '_')
+  end
+
+  def self.iop_query(iop_path, sql)
+    out, err, status = Open3.capture3('sqlite3', '-readonly', '-json', iop_path, stdin_data: "#{sql};\n")
+    raise "Gagal membaca database IOP: #{err}" unless status.success?
+    txt = out.strip
+    return [] if txt.empty?
+    JSON.parse(txt)
+  end
+
+  def self.sync_drivers_from_iop!(db, fiscal_year: 2026, planting_type: 'bankable', iop_db_path: nil, actor: nil)
+    fy = fiscal_year.to_i
+    raise ArgumentError, 'fiscal_year tidak valid.' if fy < 2020 || fy > 2050
+    ptype = %w[bankable olympic].include?(planting_type.to_s.downcase) ? planting_type.to_s.downcase : 'bankable'
+    iop_path = (iop_db_path && !iop_db_path.to_s.strip.empty?) ? iop_db_path.to_s.strip : DEFAULT_IOP_DB_PATH
+    raise ArgumentError, "Database IOP tidak ditemukan di #{iop_path}." unless File.exist?(iop_path)
+
+    # 1. Active NewOrg districts
+    locs = db.query(
+      "SELECT id, code, region, company, district FROM locations WHERE is_active = 1 AND is_hq = 0 AND mitra != 'Regional Office' AND district != '-'"
+    )
+    loc_by_key = {}
+    locs.each do |l|
+      loc_by_key[norm_dist_key(l['district'])] = l
+      loc_by_key[l['district'].to_s.strip.upcase] = l
+    end
+
+    # 2. Standing Stock -> effective_ha, compartment_count, peat_ha
+    ss_map = {}
+    iop_query(iop_path, <<~SQL).each do |r|
+      SELECT COALESCE(NULLIF(trim(master_district_ops), ''), NULLIF(trim(master_district_legal), ''), trim(district_operational)) AS dist,
+             COUNT(DISTINCT petak_id) AS petaks,
+             ROUND(SUM(area_ha), 1) AS eff_ha,
+             ROUND(SUM(CASE WHEN lower(coalesce(soil_type, '')) LIKE 'peat%' THEN area_ha ELSE 0 END), 1) AS peat_ha
+      FROM petak_standing_stock_snapshots
+      WHERE trim(COALESCE(master_district_ops, master_district_legal, district_operational, '')) != ''
+      GROUP BY dist
+    SQL
+      k = norm_dist_key(r['dist'])
+      next if k.empty?
+      cur = ss_map[k] ||= { eff_ha: 0.0, petaks: 0, peat_ha: 0.0 }
+      cur[:eff_ha] = (cur[:eff_ha] + r['eff_ha'].to_f).round(1)
+      cur[:petaks] += r['petaks'].to_i
+      cur[:peat_ha] = (cur[:peat_ha] + r['peat_ha'].to_f).round(1)
+    end
+
+    # Fallback standing stock from latest district_records snapshot
+    latest_snap = iop_query(iop_path, 'SELECT id FROM weekly_snapshots ORDER BY is_baseline ASC, period_date DESC, id DESC LIMIT 1').first
+    if latest_snap
+      iop_query(iop_path, <<~SQL).each do |r|
+        SELECT district_name AS dist,
+               ROUND(MAX(COALESCE(NULLIF(standing_stock_est_dec26, 0), standing_stock_sep26, standing_stock_dec25, 0)), 1) AS eff_ha
+        FROM district_records
+        WHERE snapshot_id = #{latest_snap['id'].to_i}
+        GROUP BY district_name
+      SQL
+        k = norm_dist_key(r['dist'])
+        next if k.empty? || (ss_map[k] && ss_map[k][:eff_ha] > 0)
+        eff = r['eff_ha'].to_f
+        ss_map[k] = { eff_ha: eff, petaks: 0, peat_ha: 0.0 } if eff > 0
+      end
+    end
+
+    # 3. Annual Planting Target from district_monthly_targets
+    plant_map = {}
+    iop_query(iop_path, <<~SQL).each do |r|
+      SELECT district_name AS dist, ROUND(SUM(fy_total), 1) AS plant_ha
+      FROM district_monthly_targets
+      WHERE year = #{fy} AND lower(target_type) = '#{ptype}'
+      GROUP BY district_name
+    SQL
+      k = norm_dist_key(r['dist'])
+      plant_map[k] = (plant_map[k].to_f + r['plant_ha'].to_f).round(1) unless k.empty?
+    end
+
+    # 4. Annual Harvest Target from petak_plan_records (RO for 2026, BPC for 2027)
+    preferred_cycle = fy == 2026 ? 'RO' : 'BPC'
+    cycle_row = iop_query(iop_path, <<~SQL).first
+      SELECT id, cycle_type, cycle_label FROM petak_plan_cycles
+      WHERE plan_year = #{fy}
+      ORDER BY CASE WHEN upper(cycle_type) = '#{preferred_cycle}' THEN 0 ELSE 1 END, id DESC
+      LIMIT 1
+    SQL
+    harv_map = {}
+    if cycle_row
+      iop_query(iop_path, <<~SQL).each do |r|
+        SELECT COALESCE(NULLIF(trim(master_district), ''), trim(district_name)) AS dist,
+               ROUND(SUM(harvested_area_ha), 1) AS harv_ha
+        FROM petak_plan_records
+        WHERE cycle_id = #{cycle_row['id'].to_i} AND harvest_year = #{fy}
+          AND trim(COALESCE(master_district, district_name, '')) != ''
+        GROUP BY dist
+      SQL
+        k = norm_dist_key(r['dist'])
+        harv_map[k] = (harv_map[k].to_f + r['harv_ha'].to_f).round(1) unless k.empty?
+      end
+    end
+
+    # Existing drivers for target FY and FY 2026 (for preserving roster/mandah/microplanning)
+    existing_fy = db.query('SELECT * FROM location_drivers WHERE fiscal_year = ?', [fy])
+                    .each_with_object({}) { |r, h| h[r['location_id'].to_i] = r }
+    base_2026 = fy == 2026 ? existing_fy : db.query('SELECT * FROM location_drivers WHERE fiscal_year = 2026')
+                                              .each_with_object({}) { |r, h| h[r['location_id'].to_i] = r }
+
+    now_s = Time.now.utc.strftime('%Y-%m-%d %H:%M:%S')
+    actor_name = actor.is_a?(Hash) ? actor['username'] : 'system'
+    cycle_tag = cycle_row ? cycle_row['cycle_label'] : "FY#{fy}"
+    sync_note = "Sync IOP (#{ptype.upcase} Tanam + #{cycle_tag} Panen + Standing Stock)"
+
+    stmts = ['BEGIN TRANSACTION;']
+    matched = 0
+    tot_eff = 0.0
+    tot_plant = 0.0
+    tot_harv = 0.0
+    tot_peat = 0.0
+    tot_petak = 0
+
+    locs.each do |loc|
+      k = norm_dist_key(loc['district'])
+      ss = ss_map[k]
+      pl = plant_map[k]
+      hv = harv_map[k]
+      next unless ss || pl || hv
+
+      lid = loc['id'].to_i
+      ex = existing_fy[lid]
+      prev = ex || base_2026[lid]
+
+      eff_ha = ss ? ss[:eff_ha].to_f : (prev ? prev['effective_ha'].to_f : 0.0)
+      petaks = ss && ss[:petaks].to_i > 0 ? ss[:petaks].to_i : (prev ? prev['compartment_count'].to_i : 0)
+      peat_ha = ss ? ss[:peat_ha].to_f : (prev ? prev['peat_ha'].to_f : 0.0)
+      plant_ha = pl ? pl.to_f : 0.0
+      harv_ha = hv ? hv.to_f : 0.0
+      dclass = classify_district(eff_ha)
+
+      gross_ha = prev ? [prev['gross_ha'].to_f, eff_ha].max : (eff_ha * 1.15).round(1)
+      tma = prev ? prev['tma_points'].to_i : (peat_ha > 0 ? [(peat_ha / 400.0).round, 1].max : 0)
+      psp = prev ? prev['psp_plots'].to_i : (eff_ha > 0 ? [(eff_ha / 250.0).round, 1].max : 0)
+      roster = prev ? prev['roster_system'].to_s : '22-8'
+      roster = '22-8' unless ROSTER_FACTORS.key?(roster)
+      micro = prev ? prev['microplanning_mode'].to_s : 'FULL'
+      micro = 'FULL' unless MICRO_MODES.include?(micro)
+      m_camps = prev ? prev['mandah_camp_count'].to_i : 0
+      m_dist = prev ? prev['mandah_distance_km'].to_f : 0.0
+      m_per = prev ? prev['mandah_surveyor_per_camp'].to_f : 1.0
+
+      if ex
+        stmts << "UPDATE location_drivers SET " \
+                 "gross_ha = #{gross_ha}, effective_ha = #{eff_ha}, compartment_count = #{petaks}, " \
+                 "annual_planting_ha = #{plant_ha}, annual_harvest_ha = #{harv_ha}, peat_ha = #{peat_ha}, " \
+                 "district_class = #{db.sql_val(dclass)}, notes = #{db.sql_val(sync_note)}, " \
+                 "updated_by = #{db.sql_val(actor_name)}, updated_at = #{db.sql_val(now_s)} " \
+                 "WHERE id = #{ex['id'].to_i};"
+      else
+        stmts << "INSERT INTO location_drivers (location_id, fiscal_year, gross_ha, effective_ha, compartment_count, " \
+                 "annual_planting_ha, annual_harvest_ha, peat_ha, tma_points, psp_plots, district_class, " \
+                 "roster_system, microplanning_mode, mandah_camp_count, mandah_distance_km, mandah_surveyor_per_camp, " \
+                 "notes, updated_by, updated_at) VALUES (" \
+                 "#{lid}, #{fy}, #{gross_ha}, #{eff_ha}, #{petaks}, #{plant_ha}, #{harv_ha}, #{peat_ha}, " \
+                 "#{tma}, #{psp}, #{db.sql_val(dclass)}, #{db.sql_val(roster)}, #{db.sql_val(micro)}, " \
+                 "#{m_camps}, #{m_dist}, #{m_per}, #{db.sql_val(sync_note)}, #{db.sql_val(actor_name)}, #{db.sql_val(now_s)});"
+      end
+
+      matched += 1
+      tot_eff += eff_ha
+      tot_plant += plant_ha
+      tot_harv += harv_ha
+      tot_peat += peat_ha
+      tot_petak += petaks
+    end
+    stmts << 'COMMIT;'
+    db.exec_script(stmts.join("\n")) if matched > 0
+
+    summary = {
+      'fiscal_year' => fy,
+      'planting_type' => ptype,
+      'harvest_cycle' => cycle_tag,
+      'matched_districts' => matched,
+      'total_districts' => locs.size,
+      'total_effective_ha' => tot_eff.round(1),
+      'total_compartments' => tot_petak,
+      'total_peat_ha' => tot_peat.round(1),
+      'total_planting_ha' => tot_plant.round(1),
+      'total_harvest_ha' => tot_harv.round(1)
+    }
+    Audit.log(db, actor: actor, action: 'IMPORT', entity_type: 'location_driver', entity_id: "IOP-FY#{fy}",
+              summary: "Sync Driver Beban Kerja FY#{fy} dari IOP (#{matched} distrik, Eff #{tot_eff.round(0)} Ha, Tanam #{tot_plant.round(0)} Ha, Panen #{tot_harv.round(0)} Ha)",
+              after: summary)
+    summary
   end
 
   def self.blank_str(v)
