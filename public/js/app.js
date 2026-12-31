@@ -70,6 +70,7 @@ window.App = {
     }
 
     this.refreshApprovalBadge();
+    if (window.AiAssistant) window.AiAssistant.init();
     this.routeFromHash();
   },
 

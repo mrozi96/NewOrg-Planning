@@ -27,6 +27,7 @@ require 'budget'
 require 'procurement'
 require 'asset'
 require 'development'
+require 'ai_agent'
 require 'seed'
 
 PORT = (ENV['PORT'] || 8090).to_i
@@ -1204,6 +1205,16 @@ handler = proc do |req, res|
       if (m = path.match(%r{\A/api/development/succession/(\d+)\z})) && method == 'DELETE'
         next unless require_perm(user, :manage_development, res)
         next json_res(res, 200, Development.delete_succession(db, m[1].to_i, actor: user))
+      end
+
+      # --- Fase 7: AI Assistant (Function Calling) ---
+      if path == '/api/ai/status' && method == 'GET'
+        next json_res(res, 200, AiAgent.status_info.merge('tools' => AiAgent::TOOL_DECLARATIONS.map { |t| { 'name' => t[:name], 'description' => t[:description] } }))
+      end
+
+      if path == '/api/ai/chat' && method == 'POST'
+        d = read_json(req)
+        next json_res(res, 200, AiAgent.chat(db, message: d['message'], history: d['history'], user: user))
       end
 
       next json_res(res, 404, { 'error' => "Endpoint tidak ditemukan: #{method} #{path}" })
